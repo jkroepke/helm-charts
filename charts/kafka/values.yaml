@@ -62,6 +62,16 @@ configuration: {}
 # -- Extra environment variables for the Kafka containers of both roles
 extraEnv: []
 
+# -- Kafka application logging (log4j2). Everything goes to stdout; the image default would write the controller,
+# state change, log cleaner, request and authorizer logs only to files that are never rotated away.
+logging:
+  # @schema enum:[TRACE, DEBUG, INFO, WARN, ERROR, FATAL, "OFF"]
+  # -- Root log level
+  level: INFO
+  # @schema additionalProperties:{"type":"string","enum":["TRACE","DEBUG","INFO","WARN","ERROR","FATAL","OFF"]}
+  # -- Log levels per logger, e.g. `{org.apache.kafka.controller: DEBUG}`
+  loggers: {}
+
 # @schema skipProperties:true;additionalProperties:true
 # -- Pod security context for all pods. The Kafka images run as `appuser` (UID 1000).
 podSecurityContext:

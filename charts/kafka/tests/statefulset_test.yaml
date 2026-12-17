@@ -544,7 +544,7 @@ tests:
           content:
             name: KAFKA_JMX_PORT
       - notExists:
-          path: spec.template.metadata.annotations
+          path: spec.template.metadata.annotations["checksum/jmx-exporter-config"]
 
   - it: should add the JMX exporter sidecar with JMX bound to localhost
     template: controller/statefulset.yaml

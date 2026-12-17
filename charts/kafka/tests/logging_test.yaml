@@ -1,0 +1,54 @@
+# $schema: https://raw.githubusercontent.com/helm-unittest/helm-unittest/refs/heads/main/schema/helm-testsuite.json
+suite: logging
+templates:
+  - log4j2-configmap.yaml
+  - broker/statefulset.yaml
+set:
+  clusterID: MkU3OEVBNTcwNTJENDM2Qk
+tests:
+  - it: should log everything to stdout only
+    template: log4j2-configmap.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-kafka-log4j2
+      - matchRegex:
+          path: data["log4j2.yaml"]
+          pattern: "Root:\n      level: INFO\n      AppenderRef:\n        - ref: STDOUT\n"
+      - notMatchRegex:
+          path: data["log4j2.yaml"]
+          pattern: (RollingFile|additivity)
+      - matchRegex:
+          path: data["log4j2.yaml"]
+          pattern: "- name: \"kafka.request.logger\"\n        level: WARN"
+
+  - it: should render configured log levels
+    template: log4j2-configmap.yaml
+    set:
+      logging:
+        level: WARN
+        loggers:
+          org.apache.kafka.controller: DEBUG
+          kafka.request.logger: INFO
+    asserts:
+      - matchRegex:
+          path: data["log4j2.yaml"]
+          pattern: "Root:\n      level: WARN"
+      - matchRegex:
+          path: data["log4j2.yaml"]
+          pattern: "- name: \"org.apache.kafka.controller\"\n        level: DEBUG"
+      - matchRegex:
+          path: data["log4j2.yaml"]
+          pattern: "- name: \"kafka.request.logger\"\n        level: INFO"
+
+  - it: should mount the config where the image picks it up and roll pods on changes
+    template: broker/statefulset.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: log4j2
+            mountPath: /mnt/shared/config
+            readOnly: true
+      - exists:
+          path: spec.template.metadata.annotations["checksum/log4j2"]

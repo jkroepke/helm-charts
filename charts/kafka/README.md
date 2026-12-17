@@ -210,6 +210,9 @@ Kubernetes: `>=1.28.0-0`
 | jmxExporter.image.repository | string | `"bitnami/jmx-exporter"` | The image repository |
 | jmxExporter.image.tag | string | `"1.6.0-debian-12-r0"` | Image tag |
 | jmxExporter.resources | object | `{"limits":{"memory":"192Mi"},"requests":{"cpu":"10m","memory":"192Mi"}}` | Resource requests and limits |
+| logging | object | `{"level":"INFO","loggers":{}}` | Kafka application logging (log4j2). Everything goes to stdout; the image default would write the controller, state change, log cleaner, request and authorizer logs only to files that are never rotated away. |
+| logging.level | string | `"INFO"` | Root log level |
+| logging.loggers | object | `{}` | Log levels per logger, e.g. `{org.apache.kafka.controller: DEBUG}` |
 | nameOverride | string | `""` | Override the chart name |
 | namespaceOverride | string | `""` | Override the namespace of the resources (defaults to the release namespace) |
 | podSecurityContext | object | `{"fsGroup":1000,"fsGroupChangePolicy":"OnRootMismatch","runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod security context for all pods. The Kafka images run as `appuser` (UID 1000). |

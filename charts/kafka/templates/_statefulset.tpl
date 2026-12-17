@@ -38,15 +38,14 @@ spec:
         {{- with $values.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
-      {{- if or $root.Values.jmxExporter.enabled $values.podAnnotations }}
       annotations:
+        checksum/log4j2: {{ tpl ($root.Files.Get "files/log4j2.yaml") $root | sha256sum }}
         {{- if $root.Values.jmxExporter.enabled }}
         checksum/jmx-exporter-config: {{ include "kafka.jmxExporterConfig" $root | sha256sum }}
         {{- end }}
         {{- with $values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
-      {{- end }}
     spec:
       serviceAccountName: {{ include "kafka.serviceAccountName" $root }}
       automountServiceAccountToken: false
@@ -146,6 +145,9 @@ spec:
               mountPath: /opt/kafka/config
             - name: logs
               mountPath: /opt/kafka/logs
+            - name: log4j2
+              mountPath: /mnt/shared/config
+              readOnly: true
             - name: data
               mountPath: /var/lib/kafka/data
             {{- if $root.Values.tls.enabled }}
@@ -235,6 +237,9 @@ spec:
           emptyDir: {}
         - name: logs
           emptyDir: {}
+        - name: log4j2
+          configMap:
+            name: {{ include "kafka.componentName" (dict "root" $root "component" "log4j2") }}
         {{- if $root.Values.tls.enabled }}
         - name: tls
           secret:

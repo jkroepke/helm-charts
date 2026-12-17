@@ -710,6 +710,41 @@
         }
       }
     },
+    "logging": {
+      "description": "Kafka application logging (log4j2). Everything goes to stdout; the image default would write the controller, state change, log cleaner, request and authorizer logs only to files that are never rotated away.",
+      "type": "object",
+      "properties": {
+        "level": {
+          "description": "Root log level",
+          "type": "string",
+          "enum": [
+            "TRACE",
+            "DEBUG",
+            "INFO",
+            "WARN",
+            "ERROR",
+            "FATAL",
+            "OFF"
+          ]
+        },
+        "loggers": {
+          "description": "Log levels per logger, e.g. `{org.apache.kafka.controller: DEBUG}`",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "TRACE",
+              "DEBUG",
+              "INFO",
+              "WARN",
+              "ERROR",
+              "FATAL",
+              "OFF"
+            ]
+          }
+        }
+      }
+    },
     "nameOverride": {
       "description": "Override the chart name",
       "type": "string"
