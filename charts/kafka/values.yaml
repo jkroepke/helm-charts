@@ -267,6 +267,14 @@ controller:
     # -- `persistentVolumeClaimRetentionPolicy` of the StatefulSet
     retentionPolicy: {}
 
+  # -- Pre-upgrade Job that resizes the volumes when `persistence.size` changes: it patches the PVCs and deletes the
+  # StatefulSet with `--cascade=orphan`, so the upgrade recreates it with the new size while the pods keep running.
+  # Needs a StorageClass with `allowVolumeExpansion` and only works with `helm upgrade`: `helm template` and Argo CD
+  # can not look up the current StatefulSet.
+  statefulSetRecreateJob:
+    # -- Enable the Job
+    enabled: false
+
   # @schema additionalProperties:{"type":"string"}
   # -- Annotations of the StatefulSet
   annotations: {}
@@ -392,6 +400,14 @@ broker:
     # -- `persistentVolumeClaimRetentionPolicy` of the StatefulSet
     retentionPolicy: {}
 
+  # -- Pre-upgrade Job that resizes the volumes when `persistence.size` changes: it patches the PVCs and deletes the
+  # StatefulSet with `--cascade=orphan`, so the upgrade recreates it with the new size while the pods keep running.
+  # Needs a StorageClass with `allowVolumeExpansion` and only works with `helm upgrade`: `helm template` and Argo CD
+  # can not look up the current StatefulSet.
+  statefulSetRecreateJob:
+    # -- Enable the Job
+    enabled: false
+
   # -- Client Service, the bootstrap address for clients (`<fullname>:9092`)
   service:
     # @schema additionalProperties:{"type":"string"}
@@ -484,6 +500,22 @@ broker:
     # @schema additionalProperties:{"type":["string","number"]}
     # -- Upper bound for the recommendation
     maxAllowed: {}
+
+# -- Settings of the `statefulSetRecreateJob` of the controllers and brokers
+statefulSetRecreateJob:
+  # -- Patch the PVC storage requests before the StatefulSet is recreated
+  patchPVC: true
+  # -- kubectl image
+  image:
+    # -- The image registry
+    registry: registry.k8s.io
+    # -- The image repository
+    repository: kubectl
+    # -- Image tag, defaults to the Kubernetes version of the cluster
+    tag: ""
+    # @schema enum:[Always, IfNotPresent, Never]
+    # -- Image pull policy
+    pullPolicy: IfNotPresent
 
 # -- Prometheus JMX exporter as a sidecar of every controller and broker (standalone mode). Kafka exposes JMX on
 # 127.0.0.1 only. Needs the JVM image, `apache/kafka-native` has no JMX.

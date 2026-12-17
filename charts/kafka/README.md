@@ -104,6 +104,14 @@ Kafka does not move partitions to new brokers, and a removed broker takes its re
 `kafka-reassign-partitions.sh` before scaling brokers down. There is no HorizontalPodAutoscaler for this reason;
 `verticalPodAutoscaler` is available for both roles.
 
+### Resizing volumes
+
+`volumeClaimTemplates` of a StatefulSet are immutable. With `controller.statefulSetRecreateJob.enabled` or
+`broker.statefulSetRecreateJob.enabled`, a pre-upgrade Job (like in the Loki chart) patches the PVCs to the new
+`persistence.size` and deletes the StatefulSet with `--cascade=orphan`; the upgrade recreates it, the pods keep running.
+The StorageClass needs `allowVolumeExpansion: true`. The Job compares against the live StatefulSet with `lookup`, so it
+only works with `helm upgrade`, not with `helm template` or Argo CD.
+
 ## Maintainers
 
 | Name | Email | URL |
@@ -155,6 +163,8 @@ Kubernetes: `>=1.28.0-0`
 | broker.service.annotations | object | `{}` | Service annotations |
 | broker.service.labels | object | `{}` | Service labels |
 | broker.startupProbe | object | `{"failureThreshold":60,"periodSeconds":10,"tcpSocket":{"port":"client"}}` | Startup probe. Log recovery after an unclean shutdown can take long; the liveness probe only starts after this one. |
+| broker.statefulSetRecreateJob | object | `{"enabled":false}` | Pre-upgrade Job that resizes the volumes when `persistence.size` changes: it patches the PVCs and deletes the StatefulSet with `--cascade=orphan`, so the upgrade recreates it with the new size while the pods keep running. Needs a StorageClass with `allowVolumeExpansion` and only works with `helm upgrade`: `helm template` and Argo CD can not look up the current StatefulSet. |
+| broker.statefulSetRecreateJob.enabled | bool | `false` | Enable the Job |
 | broker.terminationGracePeriodSeconds | int | `120` | Grace period for the controlled shutdown, which moves partition leadership away before the broker stops |
 | broker.tolerations | list | `[]` | Tolerations |
 | broker.topologySpreadConstraints | list | `[]` | Topology spread constraints. `labelSelector` defaults to the pods of this role. |
@@ -193,6 +203,8 @@ Kubernetes: `>=1.28.0-0`
 | controller.replicas | int | `3` | Number of KRaft controllers. Use an odd number; 3 tolerates one and 5 tolerates two failed controllers. Changing it changes the static quorum and needs a restart of all pods. |
 | controller.resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"100m","memory":"1Gi"}}` | Resource requests and limits of the Kafka container |
 | controller.startupProbe | object | `{"failureThreshold":30,"periodSeconds":10,"tcpSocket":{"port":"controller"}}` | Startup probe. Gives the controller time to replay the metadata log before the liveness probe starts. |
+| controller.statefulSetRecreateJob | object | `{"enabled":false}` | Pre-upgrade Job that resizes the volumes when `persistence.size` changes: it patches the PVCs and deletes the StatefulSet with `--cascade=orphan`, so the upgrade recreates it with the new size while the pods keep running. Needs a StorageClass with `allowVolumeExpansion` and only works with `helm upgrade`: `helm template` and Argo CD can not look up the current StatefulSet. |
+| controller.statefulSetRecreateJob.enabled | bool | `false` | Enable the Job |
 | controller.terminationGracePeriodSeconds | int | `60` | Grace period for a clean shutdown |
 | controller.tolerations | list | `[]` | Tolerations |
 | controller.topologySpreadConstraints | list | `[]` | Topology spread constraints. `labelSelector` defaults to the pods of this role. |
@@ -272,6 +284,13 @@ Kubernetes: `>=1.28.0-0`
 | serviceMonitor.metricRelabelings | list | `[]` | Metric relabelings |
 | serviceMonitor.relabelings | list | `[]` | Relabelings |
 | serviceMonitor.scrapeTimeout | string | `""` | Scrape timeout, defaults to the Prometheus timeout |
+| statefulSetRecreateJob | object | `{"image":{"pullPolicy":"IfNotPresent","registry":"registry.k8s.io","repository":"kubectl","tag":""},"patchPVC":true}` | Settings of the `statefulSetRecreateJob` of the controllers and brokers |
+| statefulSetRecreateJob.image | object | `{"pullPolicy":"IfNotPresent","registry":"registry.k8s.io","repository":"kubectl","tag":""}` | kubectl image |
+| statefulSetRecreateJob.image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
+| statefulSetRecreateJob.image.registry | string | `"registry.k8s.io"` | The image registry |
+| statefulSetRecreateJob.image.repository | string | `"kubectl"` | The image repository |
+| statefulSetRecreateJob.image.tag | string | `""` | Image tag, defaults to the Kubernetes version of the cluster |
+| statefulSetRecreateJob.patchPVC | bool | `true` | Patch the PVC storage requests before the StatefulSet is recreated |
 | tls | object | `{"ca":{"duration":"87600h","renewBefore":"720h"},"clientAuth":"required","duration":"2160h","enabled":false,"extraDnsNames":[],"issuerRef":{"group":"cert-manager.io","kind":"Issuer","name":""},"keystorePassword":"changeit","privateKey":{"algorithm":"ECDSA","size":384},"renewBefore":"360h"}` | TLS for all listeners (client, inter-broker and controller), issued by cert-manager v1.17+. Each role gets a certificate with a PKCS#12 keystore and truststore. The keystores are only read at startup, so a renewed certificate needs a rolling restart, e.g. with https://github.com/stakater/Reloader (`reloader.stakater.com/auto` in `broker.annotations` and `controller.annotations`). With `clientAuth: required` clients authenticate with a certificate, and their principal is `User:<CN>` of that certificate. The brokers use `User:<fullname>-broker`, the controllers `User:<fullname>-controller` and the exporter `User:<fullname>-exporter`. |
 | tls.ca | object | `{"duration":"87600h","renewBefore":"720h"}` | Root CA created when `issuerRef.name` is empty |
 | tls.ca.duration | string | `"87600h"` | CA certificate duration |

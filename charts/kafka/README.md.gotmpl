@@ -106,6 +106,14 @@ Kafka does not move partitions to new brokers, and a removed broker takes its re
 `kafka-reassign-partitions.sh` before scaling brokers down. There is no HorizontalPodAutoscaler for this reason;
 `verticalPodAutoscaler` is available for both roles.
 
+### Resizing volumes
+
+`volumeClaimTemplates` of a StatefulSet are immutable. With `controller.statefulSetRecreateJob.enabled` or
+`broker.statefulSetRecreateJob.enabled`, a pre-upgrade Job (like in the Loki chart) patches the PVCs to the new
+`persistence.size` and deletes the StatefulSet with `--cascade=orphan`; the upgrade recreates it, the pods keep running.
+The StorageClass needs `allowVolumeExpansion: true`. The Job compares against the live StatefulSet with `lookup`, so it
+only works with `helm upgrade`, not with `helm template` or Argo CD.
+
 {{ template "chart.maintainersSection" . }}
 
 {{ template "chart.sourcesSection" . }}

@@ -263,6 +263,16 @@
           ],
           "additionalProperties": true
         },
+        "statefulSetRecreateJob": {
+          "description": "Pre-upgrade Job that resizes the volumes when `persistence.size` changes: it patches the PVCs and deletes the Needs a StorageClass with `allowVolumeExpansion` and only works with `helm upgrade`: `helm template` and Argo CD can not look up the current StatefulSet.",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "description": "Enable the Job",
+              "type": "boolean"
+            }
+          }
+        },
         "terminationGracePeriodSeconds": {
           "description": "Grace period for the controlled shutdown, which moves partition leadership away before the broker stops",
           "type": "integer"
@@ -511,6 +521,16 @@
             "null"
           ],
           "additionalProperties": true
+        },
+        "statefulSetRecreateJob": {
+          "description": "Pre-upgrade Job that resizes the volumes when `persistence.size` changes: it patches the PVCs and deletes the Needs a StorageClass with `allowVolumeExpansion` and only works with `helm upgrade`: `helm template` and Argo CD can not look up the current StatefulSet.",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "description": "Enable the Job",
+              "type": "boolean"
+            }
+          }
         },
         "terminationGracePeriodSeconds": {
           "description": "Grace period for a clean shutdown",
@@ -975,6 +995,43 @@
         "scrapeTimeout": {
           "description": "Scrape timeout, defaults to the Prometheus timeout",
           "type": "string"
+        }
+      }
+    },
+    "statefulSetRecreateJob": {
+      "description": "Settings of the `statefulSetRecreateJob` of the controllers and brokers",
+      "type": "object",
+      "properties": {
+        "image": {
+          "description": "kubectl image",
+          "type": "object",
+          "properties": {
+            "pullPolicy": {
+              "description": "Image pull policy",
+              "type": "string",
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            },
+            "registry": {
+              "description": "The image registry",
+              "type": "string"
+            },
+            "repository": {
+              "description": "The image repository",
+              "type": "string"
+            },
+            "tag": {
+              "description": "Image tag, defaults to the Kubernetes version of the cluster",
+              "type": "string"
+            }
+          }
+        },
+        "patchPVC": {
+          "description": "Patch the PVC storage requests before the StatefulSet is recreated",
+          "type": "boolean"
         }
       }
     },
