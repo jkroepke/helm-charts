@@ -121,8 +121,8 @@ tls:
     # @schema enum:[RSA, ECDSA, Ed25519]
     # -- Private key algorithm
     algorithm: ECDSA
-    # -- Private key size
-    size: 256
+    # -- Private key size; for ECDSA 256, 384 or 521
+    size: 384
   # @schema additionalProperties:false
   # -- Issuer for all certificates. If `name` is empty, the chart creates a self-signed root CA and a CA Issuer
   # `<fullname>-ca`, which can also issue client certificates for applications in the same namespace.
