@@ -98,6 +98,12 @@ Clients without an ACL are denied, so add the ACLs before enabling authorization
 that are no longer in the values with `kafka-acls.sh --remove`. A failed Job is not retried after `backoffLimit`; delete it
 and upgrade or sync again.
 
+## Network policies
+
+`networkPolicy.enabled` restricts ingress: the controller port (9093) to controllers and brokers, the inter-broker port
+(9094) to brokers, the client port (9092) to `networkPolicy.clientPeers` (all if empty) plus the Kafka exporter and the
+provisioning Job, and the metrics ports to `networkPolicy.metricsPeers` (all if empty). Egress is not restricted.
+
 ## Scaling
 
 Kafka does not move partitions to new brokers, and a removed broker takes its replicas with it. Reassign partitions with
@@ -258,6 +264,10 @@ Kubernetes: `>=1.28.0-0`
 | logging.loggers | object | `{}` | Log levels per logger, e.g. `{org.apache.kafka.controller: DEBUG}` |
 | nameOverride | string | `""` | Override the chart name |
 | namespaceOverride | string | `""` | Override the namespace of the resources (defaults to the release namespace) |
+| networkPolicy | object | `{"clientPeers":[],"enabled":false,"metricsPeers":[]}` | NetworkPolicies (ingress only) for controllers, brokers and the Kafka exporter. The controller port is only open to controllers and brokers, the inter-broker port only to brokers. The client port is open to `clientPeers` plus the Kafka exporter and the provisioning Job, the metrics ports to `metricsPeers`. |
+| networkPolicy.clientPeers | list | `[]` | Peers (`from` entries of a NetworkPolicy) allowed to the client port 9092. Empty allows all. |
+| networkPolicy.enabled | bool | `false` | Create the NetworkPolicies |
+| networkPolicy.metricsPeers | list | `[]` | Peers allowed to the metrics ports of the JMX and Kafka exporters. Empty allows all. |
 | podSecurityContext | object | `{"fsGroup":1000,"fsGroupChangePolicy":"OnRootMismatch","runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod security context for all pods. The Kafka images run as `appuser` (UID 1000). |
 | provisioning | object | `{"backoffLimit":6,"image":{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"apache/kafka","tag":""},"nodeSelector":{},"podAnnotations":{},"resources":{"limits":{"memory":"384Mi"},"requests":{"cpu":"100m","memory":"384Mi"}},"tolerations":[],"waitTimeoutSeconds":600}` | Job that applies `topics` and `acls`. It is a plain Job named after a hash of its content, so Helm, Argo CD and Flux run it again when the content changes. It waits for the brokers and retries. To rerun a failed Job, delete it and upgrade (or sync) again. |
 | provisioning.backoffLimit | int | `6` | Retries of the Job |

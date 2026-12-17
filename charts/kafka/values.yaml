@@ -501,6 +501,25 @@ broker:
     # -- Upper bound for the recommendation
     maxAllowed: {}
 
+# -- NetworkPolicies (ingress only) for controllers, brokers and the Kafka exporter. The controller port is only open to
+# controllers and brokers, the inter-broker port only to brokers. The client port is open to `clientPeers` plus the
+# Kafka exporter and the provisioning Job, the metrics ports to `metricsPeers`.
+networkPolicy:
+  # -- Create the NetworkPolicies
+  enabled: false
+  # @schema item:object
+  # -- Peers (`from` entries of a NetworkPolicy) allowed to the client port 9092. Empty allows all.
+  clientPeers: []
+  #  - namespaceSelector:
+  #      matchLabels:
+  #        kubernetes.io/metadata.name: my-app
+  # @schema item:object
+  # -- Peers allowed to the metrics ports of the JMX and Kafka exporters. Empty allows all.
+  metricsPeers: []
+  #  - namespaceSelector:
+  #      matchLabels:
+  #        kubernetes.io/metadata.name: monitoring
+
 # -- Settings of the `statefulSetRecreateJob` of the controllers and brokers
 statefulSetRecreateJob:
   # -- Patch the PVC storage requests before the StatefulSet is recreated

@@ -100,6 +100,12 @@ Clients without an ACL are denied, so add the ACLs before enabling authorization
 that are no longer in the values with `kafka-acls.sh --remove`. A failed Job is not retried after `backoffLimit`; delete it
 and upgrade or sync again.
 
+## Network policies
+
+`networkPolicy.enabled` restricts ingress: the controller port (9093) to controllers and brokers, the inter-broker port
+(9094) to brokers, the client port (9092) to `networkPolicy.clientPeers` (all if empty) plus the Kafka exporter and the
+provisioning Job, and the metrics ports to `networkPolicy.metricsPeers` (all if empty). Egress is not restricted.
+
 ## Scaling
 
 Kafka does not move partitions to new brokers, and a removed broker takes its replicas with it. Reassign partitions with

@@ -861,6 +861,30 @@
       "description": "Override the namespace of the resources (defaults to the release namespace)",
       "type": "string"
     },
+    "networkPolicy": {
+      "description": "NetworkPolicies (ingress only) for controllers, brokers and the Kafka exporter. The controller port is only open to controllers and brokers, the inter-broker port only to brokers. The client port is open to `clientPeers` plus the Kafka exporter and the provisioning Job, the metrics ports to `metricsPeers`.",
+      "type": "object",
+      "properties": {
+        "clientPeers": {
+          "description": "Peers (`from` entries of a NetworkPolicy) allowed to the client port 9092. Empty allows all.",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "enabled": {
+          "description": "Create the NetworkPolicies",
+          "type": "boolean"
+        },
+        "metricsPeers": {
+          "description": "Peers allowed to the metrics ports of the JMX and Kafka exporters. Empty allows all.",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
     "podSecurityContext": {
       "description": "Pod security context for all pods. The Kafka images run as `appuser` (UID 1000).",
       "type": "object",
