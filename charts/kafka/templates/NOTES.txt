@@ -14,6 +14,22 @@ from the Issuer {{ include "kafka.componentName" (dict "root" . "component" "ca"
 {{- end }}
 
 Check the controller quorum:
+{{- $ns := include "kafka.namespace" . }}
+{{- $broker := printf "%s-0" (include "kafka.componentName" (dict "root" . "component" "broker")) }}
+{{- if and .Values.tls.enabled .Values.tls.reloader.enabled }}
 
-  kubectl exec -n {{ include "kafka.namespace" . }} {{ include "kafka.componentName" (dict "root" . "component" "broker") }}-0 -c kafka -- \
+  kubectl exec -n {{ $ns }} {{ $broker }} -c tls-reloader -- bash -c \
+    '/opt/kafka/bin/kafka-metadata-quorum.sh --bootstrap-server "$BOOTSTRAP" --command-config /tmp/tls-reloader/client.properties describe --status'
+
+The tls-reloader container has the Kafka CLI and connects with the broker certificate.
+{{- else if contains "kafka-native" .Values.image.repository }}
+
+  kubectl run -n {{ $ns }} kafka-cli --rm -it --restart=Never --image {{ include "kafka.image" (dict "image" .Values.provisioning.image "defaultTag" .Chart.AppVersion) }} -- \
+    /opt/kafka/bin/kafka-metadata-quorum.sh --bootstrap-server {{ include "kafka.bootstrapServer" . }}{{ if .Values.tls.enabled }} --command-config <client.properties with TLS settings>{{ end }} describe --status
+
+kafka-native has no Kafka CLI, so this runs it from the provisioning image.
+{{- else }}
+
+  kubectl exec -n {{ $ns }} {{ $broker }} -c kafka -- \
     /opt/kafka/bin/kafka-metadata-quorum.sh --bootstrap-server localhost:{{ include "kafka.port.client" . }}{{ if .Values.tls.enabled }} --command-config <client.properties with TLS settings>{{ end }} describe --status
+{{- end }}
