@@ -1,0 +1,128 @@
+# $schema: https://raw.githubusercontent.com/helm-unittest/helm-unittest/refs/heads/main/schema/helm-testsuite.json
+suite: cert-manager certificates
+templates:
+  - certificates.yaml
+set:
+  clusterID: MkU3OEVBNTcwNTJENDM2Qk
+  tls.enabled: true
+tests:
+  - it: should not render without TLS
+    set:
+      tls.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: should create a self-signed CA by default
+    asserts:
+      - hasDocuments:
+          count: 6
+      - documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-kafka-selfsigned
+        isKind:
+          of: Issuer
+      - documentSelector:
+          path: spec.isCA
+          value: true
+        equal:
+          path: spec.secretName
+          value: RELEASE-NAME-kafka-ca
+      - documentSelector:
+          path: spec.ca.secretName
+          value: RELEASE-NAME-kafka-ca
+        isKind:
+          of: Issuer
+
+  - it: should issue a broker certificate with PKCS#12 keystores from the CA
+    documentSelector:
+      path: metadata.name
+      value: RELEASE-NAME-kafka-broker
+    asserts:
+      - isKind:
+          of: Certificate
+      - equal:
+          path: spec.commonName
+          value: RELEASE-NAME-kafka-broker
+      - equal:
+          path: spec.secretName
+          value: RELEASE-NAME-kafka-broker-tls
+      - equal:
+          path: spec.dnsNames
+          value:
+            - "*.RELEASE-NAME-kafka-broker-headless.NAMESPACE.svc.cluster.local"
+            - "*.RELEASE-NAME-kafka-broker-headless.NAMESPACE.svc"
+            - RELEASE-NAME-kafka
+            - RELEASE-NAME-kafka.NAMESPACE
+            - RELEASE-NAME-kafka.NAMESPACE.svc
+            - RELEASE-NAME-kafka.NAMESPACE.svc.cluster.local
+      - equal:
+          path: spec.keystores.pkcs12
+          value:
+            create: true
+            profile: Modern2023
+            password: changeit
+      - equal:
+          path: spec.usages
+          value:
+            - server auth
+            - client auth
+      - equal:
+          path: spec.issuerRef
+          value:
+            name: RELEASE-NAME-kafka-ca
+            kind: Issuer
+            group: cert-manager.io
+
+  - it: should issue a controller certificate for the controller headless service only
+    documentSelector:
+      path: metadata.name
+      value: RELEASE-NAME-kafka-controller
+    asserts:
+      - equal:
+          path: spec.dnsNames
+          value:
+            - "*.RELEASE-NAME-kafka-controller-headless.NAMESPACE.svc.cluster.local"
+            - "*.RELEASE-NAME-kafka-controller-headless.NAMESPACE.svc"
+
+  - it: should issue a client-only certificate for the exporter
+    documentSelector:
+      path: metadata.name
+      value: RELEASE-NAME-kafka-exporter
+    asserts:
+      - equal:
+          path: spec.usages
+          value:
+            - client auth
+      - notExists:
+          path: spec.dnsNames
+      - notExists:
+          path: spec.keystores
+
+  - it: should use an existing issuer and extra DNS names
+    set:
+      exporter.enabled: false
+      tls:
+        issuerRef:
+          name: corp-ca
+          kind: ClusterIssuer
+        extraDnsNames:
+          - "kafka.{{ .Release.Namespace }}.example.com"
+    asserts:
+      - hasDocuments:
+          count: 2
+      - documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-kafka-broker
+        equal:
+          path: spec.issuerRef
+          value:
+            name: corp-ca
+            kind: ClusterIssuer
+            group: cert-manager.io
+      - documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-kafka-broker
+        contains:
+          path: spec.dnsNames
+          content: kafka.NAMESPACE.example.com

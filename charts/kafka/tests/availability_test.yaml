@@ -1,0 +1,75 @@
+# $schema: https://raw.githubusercontent.com/helm-unittest/helm-unittest/refs/heads/main/schema/helm-testsuite.json
+suite: disruption budgets and autoscaling
+templates:
+  - broker/poddisruptionbudget.yaml
+  - controller/poddisruptionbudget.yaml
+  - broker/verticalpodautoscaler.yaml
+  - controller/verticalpodautoscaler.yaml
+set:
+  clusterID: MkU3OEVBNTcwNTJENDM2Qk
+tests:
+  - it: should allow one unavailable pod per role by default
+    template: broker/poddisruptionbudget.yaml
+    asserts:
+      - equal:
+          path: spec
+          value:
+            maxUnavailable: 1
+            selector:
+              matchLabels:
+                app.kubernetes.io/name: kafka
+                app.kubernetes.io/instance: RELEASE-NAME
+                app.kubernetes.io/component: broker
+
+  - it: should drop the PodDisruptionBudget when null
+    template: controller/poddisruptionbudget.yaml
+    set:
+      controller.podDisruptionBudget: null
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: should not render VPAs by default
+    template: broker/verticalpodautoscaler.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: should render a VPA for the StatefulSet
+    template: broker/verticalpodautoscaler.yaml
+    set:
+      broker.verticalPodAutoscaler:
+        enabled: true
+        updateMode: InPlaceOrRecreate
+        maxAllowed:
+          memory: 16Gi
+    asserts:
+      - equal:
+          path: spec.targetRef
+          value:
+            apiVersion: apps/v1
+            kind: StatefulSet
+            name: RELEASE-NAME-kafka-broker
+      - equal:
+          path: spec.updatePolicy.updateMode
+          value: InPlaceOrRecreate
+      - equal:
+          path: spec.resourcePolicy.containerPolicies
+          value:
+            - containerName: kafka
+              controlledResources: [cpu, memory]
+              controlledValues: RequestsAndLimits
+              maxAllowed:
+                memory: 16Gi
+
+  - it: should leave the JMX exporter sidecar alone
+    template: controller/verticalpodautoscaler.yaml
+    set:
+      controller.verticalPodAutoscaler.enabled: true
+      jmxExporter.enabled: true
+    asserts:
+      - contains:
+          path: spec.resourcePolicy.containerPolicies
+          content:
+            containerName: jmx-exporter
+            mode: "Off"

@@ -1,0 +1,79 @@
+# $schema: https://raw.githubusercontent.com/helm-unittest/helm-unittest/refs/heads/main/schema/helm-testsuite.json
+suite: kafka exporter
+templates:
+  - exporter/deployment.yaml
+  - exporter/service.yaml
+set:
+  clusterID: MkU3OEVBNTcwNTJENDM2Qk
+  exporter.image.tag: 0.0.0
+tests:
+  - it: should not render when disabled
+    set:
+      exporter.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: should connect to the bootstrap service with a Kafka 4 compatible protocol version
+    template: exporter/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/danielqsj/kafka-exporter:0.0.0
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - --kafka.server=RELEASE-NAME-kafka.NAMESPACE.svc.cluster.local:9092
+            - --kafka.version=4.0.0
+            - --web.listen-address=:9308
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /healthz
+
+  - it: should render labels and extra args
+    template: exporter/deployment.yaml
+    set:
+      exporter:
+        labels:
+          kafka_cluster: tempo
+          env: prod
+        extraArgs:
+          - --topic.filter=^app-.*
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --kafka.labels=env=prod,kafka_cluster=tempo
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --topic.filter=^app-.*
+
+  - it: should authenticate with its certificate when TLS is enabled
+    template: exporter/deployment.yaml
+    set:
+      tls.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --tls.enabled
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --tls.cert-file=/etc/kafka-exporter/tls/tls.crt
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tls
+            secret:
+              secretName: RELEASE-NAME-kafka-exporter-tls
+
+  - it: should render the metrics service
+    template: exporter/service.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-kafka-exporter
+      - equal:
+          path: spec.ports[0].port
+          value: 9308

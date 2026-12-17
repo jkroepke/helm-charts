@@ -1,0 +1,24 @@
+{{- $ctx := dict "root" . "component" "controller" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "kafka.headlessServiceName" $ctx }}
+  namespace: {{ include "kafka.namespace" . }}
+  labels:
+    {{- include "kafka.componentLabels" $ctx | nindent 4 }}
+spec:
+  type: ClusterIP
+  clusterIP: None
+  # Pods must resolve each other before they are ready, e.g. to form the controller quorum
+  publishNotReadyAddresses: true
+  ports:
+    - name: controller
+      port: {{ include "kafka.port.controller" . }}
+      targetPort: controller
+    {{- if .Values.jmxExporter.enabled }}
+    - name: metrics
+      port: {{ include "kafka.port.jmxExporter" . }}
+      targetPort: metrics
+    {{- end }}
+  selector:
+    {{- include "kafka.componentSelectorLabels" $ctx | nindent 4 }}

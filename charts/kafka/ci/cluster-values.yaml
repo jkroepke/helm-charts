@@ -1,0 +1,21 @@
+clusterID: MkU3OEVBNTcwNTJENDM2Qk
+configuration:
+  log.retention.hours: 24
+controller:
+  replicas: 3
+  configuration:
+    num.partitions: 3
+  resources:
+    requests:
+      cpu: 10m
+      memory: 384Mi
+    limits:
+      memory: 384Mi
+broker:
+  replicas: 2
+  resources:
+    requests:
+      cpu: 10m
+      memory: 768Mi
+    limits:
+      memory: 768Mi

@@ -1,0 +1,37 @@
+{{- $ctx := dict "root" . "component" "controller" }}
+{{- with .Values.controller.verticalPodAutoscaler }}
+{{- if .enabled }}
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata:
+  name: {{ include "kafka.componentName" $ctx }}
+  namespace: {{ include "kafka.namespace" $ }}
+  labels:
+    {{- include "kafka.componentLabels" $ctx | nindent 4 }}
+spec:
+  targetRef:
+    apiVersion: apps/v1
+    kind: StatefulSet
+    name: {{ include "kafka.componentName" $ctx }}
+  updatePolicy:
+    updateMode: {{ .updateMode | quote }}
+  resourcePolicy:
+    containerPolicies:
+      - containerName: kafka
+        controlledResources:
+          {{- toYaml .controlledResources | nindent 10 }}
+        controlledValues: {{ .controlledValues }}
+        {{- with .minAllowed }}
+        minAllowed:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with .maxAllowed }}
+        maxAllowed:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+      {{- if $.Values.jmxExporter.enabled }}
+      - containerName: jmx-exporter
+        mode: "Off"
+      {{- end }}
+{{- end }}
+{{- end }}

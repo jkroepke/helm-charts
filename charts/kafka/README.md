@@ -1,0 +1,245 @@
+# kafka
+
+![Version: 1.0.0](https://img.shields.io/badge/Version-1.0.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 4.4.0](https://img.shields.io/badge/AppVersion-4.4.0-informational?style=flat-square)
+
+Apache Kafka in KRaft mode with dedicated controller and broker StatefulSets
+
+**Homepage:** <https://kafka.apache.org/>
+
+## Installing the Chart
+
+The cluster ID is required and must never change. Generate it once:
+
+```console
+docker run --rm apache/kafka:4.4.0 /opt/kafka/bin/kafka-storage.sh random-uuid
+```
+
+### OCI Registry
+
+```console
+helm install kafka oci://ghcr.io/jkroepke/helm-charts/kafka --set clusterID=<cluster ID>
+```
+
+### HTTP Registry
+
+```console
+helm repo add jkroepke https://jkroepke.github.io/helm-charts/
+helm install kafka jkroepke/kafka --set clusterID=<cluster ID>
+```
+
+## Architecture
+
+The chart runs Kafka in KRaft mode with the official `apache/kafka` image:
+
+* a StatefulSet of controllers (node IDs `0`, `1`, …) forming a static quorum,
+* a StatefulSet of brokers (node IDs `1000`, `1001`, …),
+* a client Service `<fullname>:9092` as bootstrap address, and headless Services for the pods,
+* optionally the [Kafka exporter](https://github.com/danielqsj/kafka_exporter) and a JMX exporter sidecar.
+
+The brokers listen on `CLIENT` (9092) for clients and `INTERNAL` (9094) for replication, the controllers on `CONTROLLER` (9093).
+Kafka configuration goes into `configuration`, `controller.configuration` and `broker.configuration` with the
+property names from the [Kafka documentation](https://kafka.apache.org/documentation/#configuration).
+Replication factors default to `min(3, broker.replicas)`, and the minimum in-sync replicas to one less.
+
+## TLS
+
+With `tls.enabled`, all listeners use TLS with certificates from [cert-manager](https://cert-manager.io/) v1.17 or newer.
+Without `tls.issuerRef.name`, the chart creates a self-signed root CA and an Issuer `<fullname>-ca`. Applications in the
+same namespace can request client certificates from that Issuer:
+
+```yaml
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: my-app-kafka
+spec:
+  secretName: my-app-kafka
+  commonName: my-app # Kafka principal User:my-app
+  usages:
+    - client auth
+  issuerRef:
+    name: kafka-ca
+    kind: Issuer
+```
+
+Kafka reads the keystores only at startup. Restart the pods after a renewal, for example with
+[Reloader](https://github.com/stakater/Reloader) via `broker.annotations` and `controller.annotations`.
+
+## Topics and ACLs
+
+The chart does not manage topics, users or ACLs. Authorization can be enabled through `configuration`, for example
+`authorizer.class.name: org.apache.kafka.metadata.authorizer.StandardAuthorizer` with
+`super.users: User:<fullname>-broker;User:<fullname>-controller` when TLS client authentication is enabled.
+
+## Scaling
+
+Kafka does not move partitions to new brokers, and a removed broker takes its replicas with it. Reassign partitions with
+`kafka-reassign-partitions.sh` before scaling brokers down. There is no HorizontalPodAutoscaler for this reason;
+`verticalPodAutoscaler` is available for both roles.
+
+## Maintainers
+
+| Name | Email | URL |
+| ---- | ------ | --- |
+| jkroepke | <github@jkroepke.de> | <https://github.com/jkroepke> |
+
+## Source Code
+
+* <https://github.com/jkroepke/helm-charts/tree/main/charts/kafka>
+* <https://github.com/apache/kafka/tree/trunk/docker>
+* <https://github.com/danielqsj/kafka_exporter>
+
+## Requirements
+
+Kubernetes: `>=1.28.0-0`
+
+## Values
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| broker.affinity | object | `{}` | Affinity, replaces the `podAntiAffinity` preset |
+| broker.annotations | object | `{}` | Annotations of the StatefulSet |
+| broker.configuration | object | `{}` | Kafka configuration for brokers only, merged over `configuration` |
+| broker.extraEnv | list | `[]` | Extra environment variables for the broker containers |
+| broker.extraVolumeMounts | list | `[]` | Extra volume mounts for the Kafka container |
+| broker.extraVolumes | list | `[]` | Extra volumes |
+| broker.heapOpts | string | `"-XX:InitialRAMPercentage=50 -XX:MaxRAMPercentage=50"` | JVM heap options (`KAFKA_HEAP_OPTS`), relative to the memory limit. Kafka relies on the page cache, so keep the heap well below the limit. Ignored by the native image. |
+| broker.livenessProbe | object | `{"failureThreshold":3,"periodSeconds":10,"tcpSocket":{"port":"internal"},"timeoutSeconds":5}` | Liveness probe |
+| broker.nodeSelector | object | `{}` | Node selector |
+| broker.persistence | object | `{"accessModes":["ReadWriteOnce"],"annotations":{},"retentionPolicy":{},"size":"8Gi","storageClassName":""}` | Persistent volume for the log directory |
+| broker.persistence.accessModes | list | `["ReadWriteOnce"]` | Access modes |
+| broker.persistence.annotations | object | `{}` | Annotations of the PersistentVolumeClaims |
+| broker.persistence.retentionPolicy | object | `{}` | `persistentVolumeClaimRetentionPolicy` of the StatefulSet |
+| broker.persistence.size | string | `"8Gi"` | Size of the volume |
+| broker.persistence.storageClassName | string | `""` | Storage class. Empty uses the cluster default. |
+| broker.podAnnotations | object | `{}` | Extra pod annotations |
+| broker.podAntiAffinity | string | `"soft"` | Pod anti-affinity preset that spreads the pods over nodes. Ignored if `affinity` is set. |
+| broker.podDisruptionBudget | object | `{"maxUnavailable":1}` | PodDisruptionBudget, set to `null` to disable it |
+| broker.podLabels | object | `{}` | Extra pod labels |
+| broker.priorityClassName | string | `""` | Priority class name |
+| broker.readinessProbe | object | `{"failureThreshold":3,"periodSeconds":10,"tcpSocket":{"port":"client"},"timeoutSeconds":5}` | Readiness probe |
+| broker.replicas | int | `3` | Number of brokers. Broker node IDs are `100<pod index>` (1000, 1001, …), so they never collide with controller IDs. Kafka does not move partitions when brokers are added or removed; reassign them with `kafka-reassign-partitions.sh`. |
+| broker.resources | object | `{"limits":{"memory":"2Gi"},"requests":{"cpu":"250m","memory":"2Gi"}}` | Resource requests and limits of the Kafka container |
+| broker.service | object | `{"annotations":{},"labels":{}}` | Client Service, the bootstrap address for clients (`<fullname>:9092`) |
+| broker.service.annotations | object | `{}` | Service annotations |
+| broker.service.labels | object | `{}` | Service labels |
+| broker.startupProbe | object | `{"failureThreshold":60,"periodSeconds":10,"tcpSocket":{"port":"client"}}` | Startup probe. Log recovery after an unclean shutdown can take long; the liveness probe only starts after this one. |
+| broker.terminationGracePeriodSeconds | int | `120` | Grace period for the controlled shutdown, which moves partition leadership away before the broker stops |
+| broker.tolerations | list | `[]` | Tolerations |
+| broker.topologySpreadConstraints | list | `[]` | Topology spread constraints. `labelSelector` defaults to the pods of this role. |
+| broker.verticalPodAutoscaler | object | `{"controlledResources":["cpu","memory"],"controlledValues":"RequestsAndLimits","enabled":false,"maxAllowed":{},"minAllowed":{},"updateMode":"Off"}` | VerticalPodAutoscaler, needs the VPA CRDs. The heap follows the memory limit through `heapOpts`. There is no HorizontalPodAutoscaler: Kafka does not rebalance partitions onto new brokers, and removing a broker without reassigning its partitions first loses replicas. |
+| broker.verticalPodAutoscaler.controlledResources | list | `["cpu","memory"]` | Resources to control |
+| broker.verticalPodAutoscaler.controlledValues | string | `"RequestsAndLimits"` | Which resource values to control |
+| broker.verticalPodAutoscaler.enabled | bool | `false` | Create a VerticalPodAutoscaler |
+| broker.verticalPodAutoscaler.maxAllowed | object | `{}` | Upper bound for the recommendation |
+| broker.verticalPodAutoscaler.minAllowed | object | `{}` | Lower bound for the recommendation |
+| broker.verticalPodAutoscaler.updateMode | string | `"Off"` | Update mode. `Off` only records recommendations. |
+| clusterDomain | string | `"cluster.local"` | Cluster DNS domain, used for the advertised listeners, the controller quorum and the certificate DNS names |
+| clusterID | string | `""` | Kafka cluster ID (required). Base64 URL encoded UUID with 22 characters, generate one with `docker run --rm apache/kafka /opt/kafka/bin/kafka-storage.sh random-uuid`. The data directories are formatted with it on the first start, so it must never change for an existing cluster. |
+| configuration | object | `{}` | Kafka configuration shared by controllers and brokers, rendered as `KAFKA_*` environment variables that the image writes to `server.properties`. Keys are Kafka property names. They take precedence over the chart defaults (listeners, node ID, `log.dirs`, and replication factors derived from `broker.replicas`). See https://kafka.apache.org/documentation/#configuration |
+| containerSecurityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"privileged":false,"readOnlyRootFilesystem":true}` | Container security context for all containers |
+| controller.affinity | object | `{}` | Affinity, replaces the `podAntiAffinity` preset |
+| controller.annotations | object | `{}` | Annotations of the StatefulSet |
+| controller.configuration | object | `{}` | Kafka configuration for controllers only, merged over `configuration`. Topic creation defaults such as `num.partitions` and `default.replication.factor` belong here: since Kafka 4.4 brokers warn about them, and 5.0 ignores them on brokers. |
+| controller.extraEnv | list | `[]` | Extra environment variables for the controller containers |
+| controller.extraVolumeMounts | list | `[]` | Extra volume mounts for the Kafka container |
+| controller.extraVolumes | list | `[]` | Extra volumes |
+| controller.heapOpts | string | `"-XX:InitialRAMPercentage=75 -XX:MaxRAMPercentage=75"` | JVM heap options (`KAFKA_HEAP_OPTS`), relative to the memory limit. Ignored by the native image. |
+| controller.livenessProbe | object | `{"failureThreshold":3,"periodSeconds":10,"tcpSocket":{"port":"controller"},"timeoutSeconds":5}` | Liveness probe |
+| controller.nodeSelector | object | `{}` | Node selector |
+| controller.persistence | object | `{"accessModes":["ReadWriteOnce"],"annotations":{},"retentionPolicy":{},"size":"2Gi","storageClassName":""}` | Persistent volume for the metadata log |
+| controller.persistence.accessModes | list | `["ReadWriteOnce"]` | Access modes |
+| controller.persistence.annotations | object | `{}` | Annotations of the PersistentVolumeClaims |
+| controller.persistence.retentionPolicy | object | `{}` | `persistentVolumeClaimRetentionPolicy` of the StatefulSet |
+| controller.persistence.size | string | `"2Gi"` | Size of the volume |
+| controller.persistence.storageClassName | string | `""` | Storage class. Empty uses the cluster default. |
+| controller.podAnnotations | object | `{}` | Extra pod annotations |
+| controller.podAntiAffinity | string | `"soft"` | Pod anti-affinity preset that spreads the pods over nodes. Ignored if `affinity` is set. |
+| controller.podDisruptionBudget | object | `{"maxUnavailable":1}` | PodDisruptionBudget, set to `null` to disable it |
+| controller.podLabels | object | `{}` | Extra pod labels |
+| controller.priorityClassName | string | `""` | Priority class name |
+| controller.readinessProbe | object | `{"failureThreshold":3,"periodSeconds":10,"tcpSocket":{"port":"controller"},"timeoutSeconds":5}` | Readiness probe |
+| controller.replicas | int | `3` | Number of KRaft controllers. Use an odd number; 3 tolerates one and 5 tolerates two failed controllers. Changing it changes the static quorum and needs a restart of all pods. |
+| controller.resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"100m","memory":"1Gi"}}` | Resource requests and limits of the Kafka container |
+| controller.startupProbe | object | `{"failureThreshold":30,"periodSeconds":10,"tcpSocket":{"port":"controller"}}` | Startup probe. Gives the controller time to replay the metadata log before the liveness probe starts. |
+| controller.terminationGracePeriodSeconds | int | `60` | Grace period for a clean shutdown |
+| controller.tolerations | list | `[]` | Tolerations |
+| controller.topologySpreadConstraints | list | `[]` | Topology spread constraints. `labelSelector` defaults to the pods of this role. |
+| controller.verticalPodAutoscaler | object | `{"controlledResources":["cpu","memory"],"controlledValues":"RequestsAndLimits","enabled":false,"maxAllowed":{},"minAllowed":{},"updateMode":"Off"}` | VerticalPodAutoscaler, needs the VPA CRDs. The heap follows the memory limit through `heapOpts`. |
+| controller.verticalPodAutoscaler.controlledResources | list | `["cpu","memory"]` | Resources to control |
+| controller.verticalPodAutoscaler.controlledValues | string | `"RequestsAndLimits"` | Which resource values to control |
+| controller.verticalPodAutoscaler.enabled | bool | `false` | Create a VerticalPodAutoscaler |
+| controller.verticalPodAutoscaler.maxAllowed | object | `{}` | Upper bound for the recommendation |
+| controller.verticalPodAutoscaler.minAllowed | object | `{}` | Lower bound for the recommendation |
+| controller.verticalPodAutoscaler.updateMode | string | `"Off"` | Update mode. `Off` only records recommendations. |
+| exporter | object | `{"affinity":{},"enabled":true,"extraArgs":[],"image":{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"danielqsj/kafka-exporter","tag":"v1.12.0"},"kafkaVersion":"4.0.0","labels":{},"livenessProbe":{"httpGet":{"path":"/healthz","port":"metrics"},"periodSeconds":30,"timeoutSeconds":10},"nodeSelector":{},"podAnnotations":{},"podLabels":{},"priorityClassName":"","readinessProbe":{"httpGet":{"path":"/healthz","port":"metrics"},"periodSeconds":10,"timeoutSeconds":10},"resources":{"limits":{"memory":"256Mi"},"requests":{"cpu":"10m","memory":"64Mi"}},"tolerations":[]}` | Kafka exporter (https://github.com/danielqsj/kafka_exporter) for topic, partition and consumer group metrics |
+| exporter.affinity | object | `{}` | Affinity |
+| exporter.enabled | bool | `true` | Deploy the Kafka exporter |
+| exporter.extraArgs | list | `[]` | Extra arguments, e.g. `--topic.filter=^app-.*` |
+| exporter.image | object | `{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"danielqsj/kafka-exporter","tag":"v1.12.0"}` | Image configuration |
+| exporter.image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
+| exporter.image.registry | string | `"docker.io"` | The image registry |
+| exporter.image.repository | string | `"danielqsj/kafka-exporter"` | The image repository |
+| exporter.image.tag | string | `"v1.12.0"` | Image tag |
+| exporter.kafkaVersion | string | `"4.0.0"` | Kafka protocol version used by the exporter (`--kafka.version`). Kafka 4 dropped the protocol versions of Kafka older than 2.1, which is below the exporter default 2.0.0. |
+| exporter.labels | object | `{}` | Labels added to all metrics (`--kafka.labels`), e.g. `{kafka_cluster: tempo}` |
+| exporter.livenessProbe | object | `{"httpGet":{"path":"/healthz","port":"metrics"},"periodSeconds":30,"timeoutSeconds":10}` | Liveness probe |
+| exporter.nodeSelector | object | `{}` | Node selector |
+| exporter.podAnnotations | object | `{}` | Extra pod annotations |
+| exporter.podLabels | object | `{}` | Extra pod labels |
+| exporter.priorityClassName | string | `""` | Priority class name |
+| exporter.readinessProbe | object | `{"httpGet":{"path":"/healthz","port":"metrics"},"periodSeconds":10,"timeoutSeconds":10}` | Readiness probe |
+| exporter.resources | object | `{"limits":{"memory":"256Mi"},"requests":{"cpu":"10m","memory":"64Mi"}}` | Resource requests and limits |
+| exporter.tolerations | list | `[]` | Tolerations |
+| extraEnv | list | `[]` | Extra environment variables for the Kafka containers of both roles |
+| extraLabels | object | `{}` | Extra labels added to all resources |
+| extraManifests | list | `[]` | Extra manifests, rendered with `tpl` |
+| fullnameOverride | string | `""` | Override the full name of the resources |
+| image | object | `{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"apache/kafka","tag":""}` | Kafka image. Use `apache/kafka-native` for the GraalVM native image (no JMX, so `jmxExporter` does not work with it). |
+| image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
+| image.registry | string | `"docker.io"` | The image registry |
+| image.repository | string | `"apache/kafka"` | The image repository |
+| image.tag | string | `""` | Image tag, defaults to the chart appVersion |
+| imagePullSecrets | list | `[]` | Image pull secrets, e.g. `[{name: registry}]` |
+| jmxExporter | object | `{"config":"","enabled":false,"image":{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"bitnami/jmx-exporter","tag":"1.6.0-debian-12-r0"},"resources":{"limits":{"memory":"192Mi"},"requests":{"cpu":"10m","memory":"192Mi"}}}` | Prometheus JMX exporter as a sidecar of every controller and broker (standalone mode). Kafka exposes JMX on 127.0.0.1 only. Needs the JVM image, `apache/kafka-native` has no JMX. |
+| jmxExporter.config | string | `""` | JMX exporter configuration without `jmxUrl`, which the chart sets. Defaults to rules for KRaft controllers and brokers in `files/jmx-exporter.yaml`, based on the Strimzi example metrics. |
+| jmxExporter.enabled | bool | `false` | Enable the JMX exporter sidecar |
+| jmxExporter.image | object | `{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"bitnami/jmx-exporter","tag":"1.6.0-debian-12-r0"}` | Image of the standalone JMX exporter. Its entrypoint must start `jmx_prometheus_standalone.jar` and accept `<port> <config file>` as arguments, like the Bitnami image. |
+| jmxExporter.image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
+| jmxExporter.image.registry | string | `"docker.io"` | The image registry |
+| jmxExporter.image.repository | string | `"bitnami/jmx-exporter"` | The image repository |
+| jmxExporter.image.tag | string | `"1.6.0-debian-12-r0"` | Image tag |
+| jmxExporter.resources | object | `{"limits":{"memory":"192Mi"},"requests":{"cpu":"10m","memory":"192Mi"}}` | Resource requests and limits |
+| nameOverride | string | `""` | Override the chart name |
+| namespaceOverride | string | `""` | Override the namespace of the resources (defaults to the release namespace) |
+| podSecurityContext | object | `{"fsGroup":1000,"fsGroupChangePolicy":"OnRootMismatch","runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod security context for all pods. The Kafka images run as `appuser` (UID 1000). |
+| serviceAccount | object | `{"annotations":{},"create":true,"labels":{},"name":""}` | Service account shared by all pods |
+| serviceAccount.annotations | object | `{}` | Annotations for the service account |
+| serviceAccount.create | bool | `true` | Create the service account |
+| serviceAccount.labels | object | `{}` | Labels for the service account |
+| serviceAccount.name | string | `""` | Name of the service account. Defaults to the fullname when `create` is true, else `default`. |
+| serviceMonitor | object | `{"annotations":{},"enabled":false,"interval":"","labels":{},"metricRelabelings":[],"relabelings":[],"scrapeTimeout":""}` | ServiceMonitors (Prometheus Operator) for the Kafka exporter and, if enabled, the JMX exporter of each role |
+| serviceMonitor.annotations | object | `{}` | Annotations |
+| serviceMonitor.enabled | bool | `false` | Create the ServiceMonitors |
+| serviceMonitor.interval | string | `""` | Scrape interval, defaults to the Prometheus interval |
+| serviceMonitor.labels | object | `{}` | Extra labels, e.g. to match the `serviceMonitorSelector` of Prometheus |
+| serviceMonitor.metricRelabelings | list | `[]` | Metric relabelings |
+| serviceMonitor.relabelings | list | `[]` | Relabelings |
+| serviceMonitor.scrapeTimeout | string | `""` | Scrape timeout, defaults to the Prometheus timeout |
+| tls | object | `{"ca":{"duration":"87600h","renewBefore":"720h"},"clientAuth":"required","duration":"2160h","enabled":false,"extraDnsNames":[],"issuerRef":{"group":"cert-manager.io","kind":"Issuer","name":""},"keystorePassword":"changeit","privateKey":{"algorithm":"ECDSA","size":256},"renewBefore":"360h"}` | TLS for all listeners (client, inter-broker and controller), issued by cert-manager v1.17+. Each role gets a certificate with a PKCS#12 keystore and truststore. The keystores are only read at startup, so a renewed certificate needs a rolling restart, e.g. with https://github.com/stakater/Reloader (`reloader.stakater.com/auto` in `broker.annotations` and `controller.annotations`). With `clientAuth: required` clients authenticate with a certificate, and their principal is `User:<CN>` of that certificate. The brokers use `User:<fullname>-broker`, the controllers `User:<fullname>-controller` and the exporter `User:<fullname>-exporter`. |
+| tls.ca | object | `{"duration":"87600h","renewBefore":"720h"}` | Root CA created when `issuerRef.name` is empty |
+| tls.ca.duration | string | `"87600h"` | CA certificate duration |
+| tls.ca.renewBefore | string | `"720h"` | Renew the CA certificate this long before it expires |
+| tls.clientAuth | string | `"required"` | Client certificate authentication (`ssl.client.auth`) on all listeners |
+| tls.duration | string | `"2160h"` | Certificate duration |
+| tls.enabled | bool | `false` | Enable TLS on all listeners |
+| tls.extraDnsNames | list | `[]` | Extra DNS names for the broker certificate, e.g. for an external listener |
+| tls.issuerRef | object | `{"group":"cert-manager.io","kind":"Issuer","name":""}` | Issuer for all certificates. If `name` is empty, the chart creates a self-signed root CA and a CA Issuer `<fullname>-ca`, which can also issue client certificates for applications in the same namespace. |
+| tls.issuerRef.group | string | `"cert-manager.io"` | Group of the issuer |
+| tls.issuerRef.kind | string | `"Issuer"` | Kind of the issuer |
+| tls.issuerRef.name | string | `""` | Name of an existing Issuer or ClusterIssuer |
+| tls.keystorePassword | string | `"changeit"` | Password of the PKCS#12 keystores. Not a security boundary: the same Secret holds the private key in PEM form. |
+| tls.privateKey | object | `{"algorithm":"ECDSA","size":256}` | Private key of the issued certificates |
+| tls.privateKey.algorithm | string | `"ECDSA"` | Private key algorithm |
+| tls.privateKey.size | int | `256` | Private key size |
+| tls.renewBefore | string | `"360h"` | Renew the certificate this long before it expires |

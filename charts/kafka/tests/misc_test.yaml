@@ -1,0 +1,44 @@
+# $schema: https://raw.githubusercontent.com/helm-unittest/helm-unittest/refs/heads/main/schema/helm-testsuite.json
+suite: service account and extra manifests
+templates:
+  - serviceaccount.yaml
+  - extra-manifests.yaml
+set:
+  clusterID: MkU3OEVBNTcwNTJENDM2Qk
+tests:
+  - it: should create a service account without token automount
+    template: serviceaccount.yaml
+    set:
+      serviceAccount.annotations:
+        a: b
+    asserts:
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-kafka
+      - equal:
+          path: automountServiceAccountToken
+          value: false
+      - equal:
+          path: metadata.annotations.a
+          value: b
+
+  - it: should not create a service account when disabled
+    template: serviceaccount.yaml
+    set:
+      serviceAccount.create: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: should render extra manifests with tpl
+    template: extra-manifests.yaml
+    set:
+      extraManifests:
+        - apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: "{{ .Release.Name }}-extra"
+    asserts:
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-extra

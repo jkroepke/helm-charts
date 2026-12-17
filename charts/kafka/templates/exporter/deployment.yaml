@@ -1,0 +1,107 @@
+{{- if .Values.exporter.enabled }}
+{{- $ctx := dict "root" . "component" "exporter" }}
+{{- $values := .Values.exporter }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "kafka.componentName" $ctx }}
+  namespace: {{ include "kafka.namespace" . }}
+  labels:
+    {{- include "kafka.componentLabels" $ctx | nindent 4 }}
+spec:
+  # More replicas would report every metric twice
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "kafka.componentSelectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "kafka.componentLabels" $ctx | nindent 8 }}
+        {{- with $values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with $values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "kafka.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: kafka-exporter
+          image: {{ include "kafka.image" (dict "image" $values.image) | quote }}
+          imagePullPolicy: {{ $values.image.pullPolicy }}
+          args:
+            - --kafka.server={{ include "kafka.bootstrapServer" . }}
+            - --kafka.version={{ $values.kafkaVersion }}
+            - --web.listen-address=:{{ include "kafka.port.exporter" . }}
+            {{- with $values.labels }}
+            - --kafka.labels={{ range $i, $k := keys . | sortAlpha }}{{ if $i }},{{ end }}{{ $k }}={{ index $values.labels $k }}{{ end }}
+            {{- end }}
+            {{- if .Values.tls.enabled }}
+            - --tls.enabled
+            - --tls.ca-file=/etc/kafka-exporter/tls/ca.crt
+            - --tls.cert-file=/etc/kafka-exporter/tls/tls.crt
+            - --tls.key-file=/etc/kafka-exporter/tls/tls.key
+            {{- end }}
+            {{- with $values.extraArgs }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: metrics
+              containerPort: {{ include "kafka.port.exporter" . }}
+              protocol: TCP
+          {{- with $values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.containerSecurityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $values.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $values.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if .Values.tls.enabled }}
+          volumeMounts:
+            - name: tls
+              mountPath: /etc/kafka-exporter/tls
+              readOnly: true
+          {{- end }}
+      {{- with $values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.tls.enabled }}
+      volumes:
+        - name: tls
+          secret:
+            secretName: {{ printf "%s-tls" (include "kafka.componentName" $ctx) }}
+      {{- end }}
+{{- end }}

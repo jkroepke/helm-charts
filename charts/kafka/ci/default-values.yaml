@@ -1,0 +1,17 @@
+clusterID: MkU3OEVBNTcwNTJENDM2Qk
+controller:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 10m
+      memory: 512Mi
+    limits:
+      memory: 512Mi
+broker:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 10m
+      memory: 768Mi
+    limits:
+      memory: 768Mi

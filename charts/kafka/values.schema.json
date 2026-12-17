@@ -1,0 +1,892 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "broker": {
+      "type": "object",
+      "properties": {
+        "affinity": {
+          "description": "Affinity, replaces the `podAntiAffinity` preset",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "annotations": {
+          "description": "Annotations of the StatefulSet",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "configuration": {
+          "description": "Kafka configuration for brokers only, merged over `configuration`",
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "extraEnv": {
+          "description": "Extra environment variables for the broker containers",
+          "type": "array"
+        },
+        "extraVolumeMounts": {
+          "description": "Extra volume mounts for the Kafka container",
+          "type": "array"
+        },
+        "extraVolumes": {
+          "description": "Extra volumes",
+          "type": "array"
+        },
+        "heapOpts": {
+          "description": "JVM heap options (`KAFKA_HEAP_OPTS`), relative to the memory limit. Kafka relies on the page cache, so keep the heap well below the limit. Ignored by the native image.",
+          "type": "string"
+        },
+        "livenessProbe": {
+          "description": "Liveness probe",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "nodeSelector": {
+          "description": "Node selector",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "persistence": {
+          "description": "Persistent volume for the log directory",
+          "type": "object",
+          "properties": {
+            "accessModes": {
+              "description": "Access modes",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "annotations": {
+              "description": "Annotations of the PersistentVolumeClaims",
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "retentionPolicy": {
+              "description": "`persistentVolumeClaimRetentionPolicy` of the StatefulSet",
+              "type": "object"
+            },
+            "size": {
+              "description": "Size of the volume",
+              "type": "string"
+            },
+            "storageClassName": {
+              "description": "Storage class. Empty uses the cluster default.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "podAnnotations": {
+          "description": "Extra pod annotations",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "podAntiAffinity": {
+          "description": "Pod anti-affinity preset that spreads the pods over nodes. Ignored if `affinity` is set.",
+          "type": "string",
+          "enum": [
+            "soft",
+            "hard",
+            ""
+          ]
+        },
+        "podDisruptionBudget": {
+          "description": "PodDisruptionBudget, set to `null` to disable it",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "podLabels": {
+          "description": "Extra pod labels",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "priorityClassName": {
+          "description": "Priority class name",
+          "type": "string"
+        },
+        "readinessProbe": {
+          "description": "Readiness probe",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "replicas": {
+          "description": "Number of brokers. Broker node IDs are `100\u003cpod index\u003e` (1000, 1001, …), so they never collide with controller IDs. Kafka does not move partitions when brokers are added or removed; reassign them with `kafka-reassign-partitions.sh`.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "resources": {
+          "description": "Resource requests and limits of the Kafka container",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "service": {
+          "description": "Client Service, the bootstrap address for clients (`\u003cfullname\u003e:9092`)",
+          "type": "object",
+          "properties": {
+            "annotations": {
+              "description": "Service annotations",
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "labels": {
+              "description": "Service labels",
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "startupProbe": {
+          "description": "Startup probe. Log recovery after an unclean shutdown can take long; the liveness probe only starts after this one.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "terminationGracePeriodSeconds": {
+          "description": "Grace period for the controlled shutdown, which moves partition leadership away before the broker stops",
+          "type": "integer"
+        },
+        "tolerations": {
+          "description": "Tolerations",
+          "type": "array"
+        },
+        "topologySpreadConstraints": {
+          "description": "Topology spread constraints. `labelSelector` defaults to the pods of this role.",
+          "type": "array"
+        },
+        "verticalPodAutoscaler": {
+          "description": "VerticalPodAutoscaler, needs the VPA CRDs. The heap follows the memory limit through `heapOpts`. There is no HorizontalPodAutoscaler: Kafka does not rebalance partitions onto new brokers, and removing a broker without reassigning its partitions first loses replicas.",
+          "type": "object",
+          "properties": {
+            "controlledResources": {
+              "description": "Resources to control",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "controlledValues": {
+              "description": "Which resource values to control",
+              "type": "string",
+              "enum": [
+                "RequestsAndLimits",
+                "RequestsOnly"
+              ]
+            },
+            "enabled": {
+              "description": "Create a VerticalPodAutoscaler",
+              "type": "boolean"
+            },
+            "maxAllowed": {
+              "description": "Upper bound for the recommendation",
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              }
+            },
+            "minAllowed": {
+              "description": "Lower bound for the recommendation",
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              }
+            },
+            "updateMode": {
+              "description": "Update mode. `Off` only records recommendations.",
+              "type": "string",
+              "enum": [
+                "Off",
+                "Initial",
+                "Recreate",
+                "InPlaceOrRecreate"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "clusterDomain": {
+      "description": "Cluster DNS domain, used for the advertised listeners, the controller quorum and the certificate DNS names",
+      "type": "string"
+    },
+    "clusterID": {
+      "description": "Kafka cluster ID (required). Base64 URL encoded UUID with 22 characters, generate one with `docker run --rm apache/kafka /opt/kafka/bin/kafka-storage.sh random-uuid`. The data directories are formatted with it on the first start, so it must never change for an existing cluster.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "configuration": {
+      "description": "Kafka configuration shared by controllers and brokers, rendered as `KAFKA_*` environment variables that the image writes to `server.properties`. Keys are Kafka property names. They take precedence over the chart defaults (listeners, node ID, `log.dirs`, and replication factors derived from `broker.replicas`). See https://kafka.apache.org/documentation/#configuration",
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      }
+    },
+    "containerSecurityContext": {
+      "description": "Container security context for all containers",
+      "type": "object",
+      "additionalProperties": true
+    },
+    "controller": {
+      "type": "object",
+      "properties": {
+        "affinity": {
+          "description": "Affinity, replaces the `podAntiAffinity` preset",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "annotations": {
+          "description": "Annotations of the StatefulSet",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "configuration": {
+          "description": "Kafka configuration for controllers only, merged over `configuration`. Topic creation defaults such as `num.partitions` and `default.replication.factor` belong here: since Kafka 4.4 brokers warn about them, and 5.0 ignores them on brokers.",
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "extraEnv": {
+          "description": "Extra environment variables for the controller containers",
+          "type": "array"
+        },
+        "extraVolumeMounts": {
+          "description": "Extra volume mounts for the Kafka container",
+          "type": "array"
+        },
+        "extraVolumes": {
+          "description": "Extra volumes",
+          "type": "array"
+        },
+        "heapOpts": {
+          "description": "JVM heap options (`KAFKA_HEAP_OPTS`), relative to the memory limit. Ignored by the native image.",
+          "type": "string"
+        },
+        "livenessProbe": {
+          "description": "Liveness probe",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "nodeSelector": {
+          "description": "Node selector",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "persistence": {
+          "description": "Persistent volume for the metadata log",
+          "type": "object",
+          "properties": {
+            "accessModes": {
+              "description": "Access modes",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "annotations": {
+              "description": "Annotations of the PersistentVolumeClaims",
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "retentionPolicy": {
+              "description": "`persistentVolumeClaimRetentionPolicy` of the StatefulSet",
+              "type": "object"
+            },
+            "size": {
+              "description": "Size of the volume",
+              "type": "string"
+            },
+            "storageClassName": {
+              "description": "Storage class. Empty uses the cluster default.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "podAnnotations": {
+          "description": "Extra pod annotations",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "podAntiAffinity": {
+          "description": "Pod anti-affinity preset that spreads the pods over nodes. Ignored if `affinity` is set.",
+          "type": "string",
+          "enum": [
+            "soft",
+            "hard",
+            ""
+          ]
+        },
+        "podDisruptionBudget": {
+          "description": "PodDisruptionBudget, set to `null` to disable it",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "podLabels": {
+          "description": "Extra pod labels",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "priorityClassName": {
+          "description": "Priority class name",
+          "type": "string"
+        },
+        "readinessProbe": {
+          "description": "Readiness probe",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "replicas": {
+          "description": "Number of KRaft controllers. Use an odd number; 3 tolerates one and 5 tolerates two failed controllers. Changing it changes the static quorum and needs a restart of all pods.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "resources": {
+          "description": "Resource requests and limits of the Kafka container",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "startupProbe": {
+          "description": "Startup probe. Gives the controller time to replay the metadata log before the liveness probe starts.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "terminationGracePeriodSeconds": {
+          "description": "Grace period for a clean shutdown",
+          "type": "integer"
+        },
+        "tolerations": {
+          "description": "Tolerations",
+          "type": "array"
+        },
+        "topologySpreadConstraints": {
+          "description": "Topology spread constraints. `labelSelector` defaults to the pods of this role.",
+          "type": "array"
+        },
+        "verticalPodAutoscaler": {
+          "description": "VerticalPodAutoscaler, needs the VPA CRDs. The heap follows the memory limit through `heapOpts`.",
+          "type": "object",
+          "properties": {
+            "controlledResources": {
+              "description": "Resources to control",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "controlledValues": {
+              "description": "Which resource values to control",
+              "type": "string",
+              "enum": [
+                "RequestsAndLimits",
+                "RequestsOnly"
+              ]
+            },
+            "enabled": {
+              "description": "Create a VerticalPodAutoscaler",
+              "type": "boolean"
+            },
+            "maxAllowed": {
+              "description": "Upper bound for the recommendation",
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              }
+            },
+            "minAllowed": {
+              "description": "Lower bound for the recommendation",
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              }
+            },
+            "updateMode": {
+              "description": "Update mode. `Off` only records recommendations.",
+              "type": "string",
+              "enum": [
+                "Off",
+                "Initial",
+                "Recreate",
+                "InPlaceOrRecreate"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "exporter": {
+      "description": "Kafka exporter (https://github.com/danielqsj/kafka_exporter) for topic, partition and consumer group metrics",
+      "type": "object",
+      "properties": {
+        "affinity": {
+          "description": "Affinity",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "enabled": {
+          "description": "Deploy the Kafka exporter",
+          "type": "boolean"
+        },
+        "extraArgs": {
+          "description": "Extra arguments, e.g. `--topic.filter=^app-.*`",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "image": {
+          "description": "Image configuration",
+          "type": "object",
+          "properties": {
+            "pullPolicy": {
+              "description": "Image pull policy",
+              "type": "string",
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            },
+            "registry": {
+              "description": "The image registry",
+              "type": "string"
+            },
+            "repository": {
+              "description": "The image repository",
+              "type": "string"
+            },
+            "tag": {
+              "description": "Image tag",
+              "type": "string"
+            }
+          }
+        },
+        "kafkaVersion": {
+          "description": "Kafka protocol version used by the exporter (`--kafka.version`). Kafka 4 dropped the protocol versions of Kafka older than 2.1, which is below the exporter default 2.0.0.",
+          "type": "string"
+        },
+        "labels": {
+          "description": "Labels added to all metrics (`--kafka.labels`), e.g. `{kafka_cluster: tempo}`",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "livenessProbe": {
+          "description": "Liveness probe",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "nodeSelector": {
+          "description": "Node selector",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "podAnnotations": {
+          "description": "Extra pod annotations",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "podLabels": {
+          "description": "Extra pod labels",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "priorityClassName": {
+          "description": "Priority class name",
+          "type": "string"
+        },
+        "readinessProbe": {
+          "description": "Readiness probe",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "resources": {
+          "description": "Resource requests and limits",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "tolerations": {
+          "description": "Tolerations",
+          "type": "array"
+        }
+      }
+    },
+    "extraEnv": {
+      "description": "Extra environment variables for the Kafka containers of both roles",
+      "type": "array"
+    },
+    "extraLabels": {
+      "description": "Extra labels added to all resources",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "extraManifests": {
+      "description": "Extra manifests, rendered with `tpl`",
+      "type": "array"
+    },
+    "fullnameOverride": {
+      "description": "Override the full name of the resources",
+      "type": "string"
+    },
+    "global": {
+      "description": "Global values shared between all subcharts",
+      "$comment": "Added automatically by 'helm schema' to allow this chart to be used as a Helm dependency, as this schema would otherwise not allow Helm's special 'global' values key.",
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "image": {
+      "description": "Kafka image. Use `apache/kafka-native` for the GraalVM native image (no JMX, so `jmxExporter` does not work with it).",
+      "type": "object",
+      "properties": {
+        "pullPolicy": {
+          "description": "Image pull policy",
+          "type": "string",
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ]
+        },
+        "registry": {
+          "description": "The image registry",
+          "type": "string"
+        },
+        "repository": {
+          "description": "The image repository",
+          "type": "string"
+        },
+        "tag": {
+          "description": "Image tag, defaults to the chart appVersion",
+          "type": "string"
+        }
+      }
+    },
+    "imagePullSecrets": {
+      "description": "Image pull secrets, e.g. `[{name: registry}]`",
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "jmxExporter": {
+      "description": "Prometheus JMX exporter as a sidecar of every controller and broker (standalone mode). Kafka exposes JMX on 127.0.0.1 only. Needs the JVM image, `apache/kafka-native` has no JMX.",
+      "type": "object",
+      "properties": {
+        "config": {
+          "description": "JMX exporter configuration without `jmxUrl`, which the chart sets. Defaults to rules for KRaft controllers and brokers in `files/jmx-exporter.yaml`, based on the Strimzi example metrics.",
+          "type": "string"
+        },
+        "enabled": {
+          "description": "Enable the JMX exporter sidecar",
+          "type": "boolean"
+        },
+        "image": {
+          "description": "Image of the standalone JMX exporter. Its entrypoint must start `jmx_prometheus_standalone.jar` and accept `\u003cport\u003e \u003cconfig file\u003e` as arguments, like the Bitnami image.",
+          "type": "object",
+          "properties": {
+            "pullPolicy": {
+              "description": "Image pull policy",
+              "type": "string",
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            },
+            "registry": {
+              "description": "The image registry",
+              "type": "string"
+            },
+            "repository": {
+              "description": "The image repository",
+              "type": "string"
+            },
+            "tag": {
+              "description": "Image tag",
+              "type": "string"
+            }
+          }
+        },
+        "resources": {
+          "description": "Resource requests and limits",
+          "type": "object",
+          "additionalProperties": true
+        }
+      }
+    },
+    "nameOverride": {
+      "description": "Override the chart name",
+      "type": "string"
+    },
+    "namespaceOverride": {
+      "description": "Override the namespace of the resources (defaults to the release namespace)",
+      "type": "string"
+    },
+    "podSecurityContext": {
+      "description": "Pod security context for all pods. The Kafka images run as `appuser` (UID 1000).",
+      "type": "object",
+      "additionalProperties": true
+    },
+    "serviceAccount": {
+      "description": "Service account shared by all pods",
+      "type": "object",
+      "properties": {
+        "annotations": {
+          "description": "Annotations for the service account",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "create": {
+          "description": "Create the service account",
+          "type": "boolean"
+        },
+        "labels": {
+          "description": "Labels for the service account",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "name": {
+          "description": "Name of the service account. Defaults to the fullname when `create` is true, else `default`.",
+          "type": "string"
+        }
+      }
+    },
+    "serviceMonitor": {
+      "description": "ServiceMonitors (Prometheus Operator) for the Kafka exporter and, if enabled, the JMX exporter of each role",
+      "type": "object",
+      "properties": {
+        "annotations": {
+          "description": "Annotations",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "enabled": {
+          "description": "Create the ServiceMonitors",
+          "type": "boolean"
+        },
+        "interval": {
+          "description": "Scrape interval, defaults to the Prometheus interval",
+          "type": "string"
+        },
+        "labels": {
+          "description": "Extra labels, e.g. to match the `serviceMonitorSelector` of Prometheus",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "metricRelabelings": {
+          "description": "Metric relabelings",
+          "type": "array"
+        },
+        "relabelings": {
+          "description": "Relabelings",
+          "type": "array"
+        },
+        "scrapeTimeout": {
+          "description": "Scrape timeout, defaults to the Prometheus timeout",
+          "type": "string"
+        }
+      }
+    },
+    "tls": {
+      "description": "TLS for all listeners (client, inter-broker and controller), issued by cert-manager v1.17+. Each role gets a certificate with a PKCS#12 keystore and truststore. The keystores are only read at startup, so a renewed certificate needs a rolling restart, e.g. with https://github.com/stakater/Reloader (`reloader.stakater.com/auto` in `broker.annotations` and `controller.annotations`). With `clientAuth: required` clients authenticate with a certificate, and their principal is `User:\u003cCN\u003e` of that certificate. The brokers use `User:\u003cfullname\u003e-broker`, the controllers `User:\u003cfullname\u003e-controller` and the exporter `User:\u003cfullname\u003e-exporter`.",
+      "type": "object",
+      "properties": {
+        "ca": {
+          "description": "Root CA created when `issuerRef.name` is empty",
+          "type": "object",
+          "properties": {
+            "duration": {
+              "description": "CA certificate duration",
+              "type": "string"
+            },
+            "renewBefore": {
+              "description": "Renew the CA certificate this long before it expires",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "clientAuth": {
+          "description": "Client certificate authentication (`ssl.client.auth`) on all listeners",
+          "type": "string",
+          "enum": [
+            "required",
+            "requested",
+            "none"
+          ]
+        },
+        "duration": {
+          "description": "Certificate duration",
+          "type": "string"
+        },
+        "enabled": {
+          "description": "Enable TLS on all listeners",
+          "type": "boolean"
+        },
+        "extraDnsNames": {
+          "description": "Extra DNS names for the broker certificate, e.g. for an external listener",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "issuerRef": {
+          "description": "Issuer for all certificates. If `name` is empty, the chart creates a self-signed root CA and a CA Issuer `\u003cfullname\u003e-ca`, which can also issue client certificates for applications in the same namespace.",
+          "type": "object",
+          "properties": {
+            "group": {
+              "description": "Group of the issuer",
+              "type": "string"
+            },
+            "kind": {
+              "description": "Kind of the issuer",
+              "type": "string",
+              "enum": [
+                "Issuer",
+                "ClusterIssuer"
+              ]
+            },
+            "name": {
+              "description": "Name of an existing Issuer or ClusterIssuer",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "keystorePassword": {
+          "description": "Password of the PKCS#12 keystores. Not a security boundary: the same Secret holds the private key in PEM form.",
+          "type": "string"
+        },
+        "privateKey": {
+          "description": "Private key of the issued certificates",
+          "type": "object",
+          "properties": {
+            "algorithm": {
+              "description": "Private key algorithm",
+              "type": "string",
+              "enum": [
+                "RSA",
+                "ECDSA",
+                "Ed25519"
+              ]
+            },
+            "size": {
+              "description": "Private key size",
+              "type": "integer"
+            }
+          },
+          "additionalProperties": false
+        },
+        "renewBefore": {
+          "description": "Renew the certificate this long before it expires",
+          "type": "string"
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}

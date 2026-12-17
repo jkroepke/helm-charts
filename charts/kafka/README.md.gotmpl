@@ -1,0 +1,88 @@
+{{ template "chart.header" . }}
+
+{{ template "chart.deprecationWarning" . }}
+
+{{ template "chart.badgesSection" . }}
+
+{{ template "chart.description" . }}
+
+{{ template "chart.homepageLine" . }}
+
+## Installing the Chart
+
+The cluster ID is required and must never change. Generate it once:
+
+```console
+docker run --rm apache/kafka:{{ template "chart.appVersion" . }} /opt/kafka/bin/kafka-storage.sh random-uuid
+```
+
+### OCI Registry
+
+```console
+helm install kafka oci://ghcr.io/jkroepke/helm-charts/{{ template "chart.name" . }} --set clusterID=<cluster ID>
+```
+
+### HTTP Registry
+
+```console
+helm repo add jkroepke https://jkroepke.github.io/helm-charts/
+helm install kafka jkroepke/{{ template "chart.name" . }} --set clusterID=<cluster ID>
+```
+
+## Architecture
+
+The chart runs Kafka in KRaft mode with the official `apache/kafka` image:
+
+* a StatefulSet of controllers (node IDs `0`, `1`, …) forming a static quorum,
+* a StatefulSet of brokers (node IDs `1000`, `1001`, …),
+* a client Service `<fullname>:9092` as bootstrap address, and headless Services for the pods,
+* optionally the [Kafka exporter](https://github.com/danielqsj/kafka_exporter) and a JMX exporter sidecar.
+
+The brokers listen on `CLIENT` (9092) for clients and `INTERNAL` (9094) for replication, the controllers on `CONTROLLER` (9093).
+Kafka configuration goes into `configuration`, `controller.configuration` and `broker.configuration` with the
+property names from the [Kafka documentation](https://kafka.apache.org/documentation/#configuration).
+Replication factors default to `min(3, broker.replicas)`, and the minimum in-sync replicas to one less.
+
+## TLS
+
+With `tls.enabled`, all listeners use TLS with certificates from [cert-manager](https://cert-manager.io/) v1.17 or newer.
+Without `tls.issuerRef.name`, the chart creates a self-signed root CA and an Issuer `<fullname>-ca`. Applications in the
+same namespace can request client certificates from that Issuer:
+
+```yaml
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: my-app-kafka
+spec:
+  secretName: my-app-kafka
+  commonName: my-app # Kafka principal User:my-app
+  usages:
+    - client auth
+  issuerRef:
+    name: kafka-ca
+    kind: Issuer
+```
+
+Kafka reads the keystores only at startup. Restart the pods after a renewal, for example with
+[Reloader](https://github.com/stakater/Reloader) via `broker.annotations` and `controller.annotations`.
+
+## Topics and ACLs
+
+The chart does not manage topics, users or ACLs. Authorization can be enabled through `configuration`, for example
+`authorizer.class.name: org.apache.kafka.metadata.authorizer.StandardAuthorizer` with
+`super.users: User:<fullname>-broker;User:<fullname>-controller` when TLS client authentication is enabled.
+
+## Scaling
+
+Kafka does not move partitions to new brokers, and a removed broker takes its replicas with it. Reassign partitions with
+`kafka-reassign-partitions.sh` before scaling brokers down. There is no HorizontalPodAutoscaler for this reason;
+`verticalPodAutoscaler` is available for both roles.
+
+{{ template "chart.maintainersSection" . }}
+
+{{ template "chart.sourcesSection" . }}
+
+{{ template "chart.requirementsSection" . }}
+
+{{ template "chart.valuesSection" . }}
