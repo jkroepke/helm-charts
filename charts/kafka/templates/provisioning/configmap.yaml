@@ -1,0 +1,15 @@
+{{- if and .Values.acls (not .Values.authorization.enabled) }}
+{{- fail "acls needs authorization.enabled" }}
+{{- end }}
+{{- if include "kafka.provisioningEnabled" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kafka.componentName" (dict "root" . "component" "provisioning") }}
+  namespace: {{ include "kafka.namespace" . }}
+  labels:
+    {{- include "kafka.componentLabels" (dict "root" . "component" "provisioning") | nindent 4 }}
+data:
+  provisioning.sh: |
+    {{- tpl (.Files.Get "files/provisioning.sh") . | nindent 4 }}
+{{- end }}

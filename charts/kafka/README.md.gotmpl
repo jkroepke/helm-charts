@@ -65,9 +65,40 @@ Kafka reads the keystores only at startup. Restart the pods after a renewal, for
 
 ## Topics and ACLs
 
-The chart does not manage topics, users or ACLs. Authorization can be enabled through `configuration`, for example
-`authorizer.class.name: org.apache.kafka.metadata.authorizer.StandardAuthorizer` with
-`super.users: User:<fullname>-broker;User:<fullname>-controller` when TLS client authentication is enabled.
+Without an operator, the chart manages topics, ACLs and client certificates from the values. A Job applies `topics` and
+`acls` with the Kafka CLI tools. It is named after a hash of its content, so Helm, Argo CD and Flux run it again whenever
+the topics or ACLs change. It is additive: missing topics are created, partitions are only increased, topic `config` is
+set, ACLs are added. Nothing is deleted, and fewer partitions or another replication factor only print a warning.
+
+```yaml
+tls:
+  enabled: true
+authorization:
+  enabled: true
+users:
+  - name: app-a # Secret <fullname>-user-app-a with a client certificate for User:app-a
+topics:
+  - name: orders
+    partitions: 6
+    config:
+      retention.ms: 604800000
+acls:
+  - principal: User:app-a
+    resourceType: topic
+    name: orders
+    operations: [Read, Write, Describe]
+  - principal: User:app-a
+    resourceType: group
+    name: app-a-
+    patternType: prefixed
+    operations: [Read]
+```
+
+`authorization.enabled` turns on the KRaft `StandardAuthorizer` and needs TLS with client certificates. The brokers,
+controllers and the Job (`User:<fullname>-admin`) are super users, the Kafka exporter gets read-only Describe ACLs.
+Clients without an ACL are denied, so add the ACLs before enabling authorization on an existing cluster. Remove ACLs
+that are no longer in the values with `kafka-acls.sh --remove`. A failed Job is not retried after `backoffLimit`; delete it
+and upgrade or sync again.
 
 ## Scaling
 

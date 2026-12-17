@@ -18,3 +18,8 @@ broker:
       memory: 768Mi
     limits:
       memory: 768Mi
+topics:
+  - name: orders
+    partitions: 3
+    config:
+      retention.ms: 3600000

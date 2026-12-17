@@ -1,3 +1,6 @@
+{{- if and .Values.users (not .Values.tls.enabled) }}
+{{- fail "users needs tls.enabled, the user certificates are issued by the chart CA" }}
+{{- end }}
 {{- if .Values.tls.enabled }}
 {{- $fullname := include "kafka.fullname" . }}
 {{- $ns := include "kafka.namespace" . }}
@@ -54,10 +57,22 @@ spec:
 {{- if .Values.exporter.enabled }}
 {{- $components = append $components "exporter" }}
 {{- end }}
-{{- range $component := $components }}
+{{- if include "kafka.provisioningEnabled" . }}
+{{- $components = append $components "admin" }}
+{{- end }}
+{{- $users := list }}
+{{- range .Values.users }}
+{{- $users = append $users (printf "user-%s" .name) }}
+{{- $components = append $components (printf "user-%s" .name) }}
+{{- end }}
+{{- range $i, $component := $components }}
 {{- $ctx := dict "root" $ "component" $component }}
 {{- $name := include "kafka.componentName" $ctx }}
 {{- $headless := include "kafka.headlessServiceName" $ctx }}
+{{- $user := dict }}
+{{- if has $component $users }}
+{{- $user = index $.Values.users (sub $i (sub (len $components) (len $users))) }}
+{{- end }}
 ---
 apiVersion: cert-manager.io/v1
 kind: Certificate
@@ -67,10 +82,16 @@ metadata:
   labels:
     {{- include "kafka.componentLabels" $ctx | nindent 4 }}
 spec:
+  {{- if $user }}
+  secretName: {{ $user.secretName | default (printf "%s-user-%s" (include "kafka.fullname" $) $user.name) }}
+  # The principal is User:<commonName>, see ssl.principal.mapping.rules
+  commonName: {{ $user.name | quote }}
+  {{- else }}
   secretName: {{ printf "%s-tls" $name }}
   # The principal of the role is User:<commonName>, see ssl.principal.mapping.rules
   commonName: {{ $name }}
-  {{- if eq $component "exporter" }}
+  {{- end }}
+  {{- if not (has $component (list "controller" "broker")) }}
   usages:
     - client auth
   {{- else }}
@@ -89,6 +110,8 @@ spec:
     - {{ tpl . $ }}
     {{- end }}
     {{- end }}
+  {{- end }}
+  {{- if ne $component "exporter" }}
   keystores:
     pkcs12:
       create: true
