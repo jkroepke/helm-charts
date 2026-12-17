@@ -98,6 +98,13 @@ Clients without an ACL are denied, so add the ACLs before enabling authorization
 that are no longer in the values with `kafka-acls.sh --remove`. A failed Job is not retried after `backoffLimit`; delete it
 and upgrade or sync again.
 
+## Rack awareness
+
+`rackAwareness.enabled` sets `broker.rack` of each broker to the zone of its node, so Kafka spreads the replicas of a
+partition over zones. It uses the `PodTopologyLabels` admission of Kubernetes 1.35+ (beta, on by default), which copies
+`topology.kubernetes.io/zone` and `region` from the node to the pod; no init container or RBAC is needed. Consumers that
+set `client.rack` fetch from a replica in their zone (`rackAwareness.replicaSelector`).
+
 ## Network policies
 
 `networkPolicy.enabled` restricts ingress: the controller port (9093) to controllers and brokers, the inter-broker port
@@ -281,6 +288,10 @@ Kubernetes: `>=1.28.0-0`
 | provisioning.resources | object | `{"limits":{"memory":"384Mi"},"requests":{"cpu":"100m","memory":"384Mi"}}` | Resource requests and limits |
 | provisioning.tolerations | list | `[]` | Tolerations |
 | provisioning.waitTimeoutSeconds | int | `600` | Seconds the Job waits for the brokers before it fails |
+| rackAwareness | object | `{"enabled":false,"replicaSelector":true,"topologyKey":"topology.kubernetes.io/zone"}` | Rack awareness: each broker gets its zone (or region) as `broker.rack`, so replicas of a partition are spread over zones. Uses the `PodTopologyLabels` admission of Kubernetes 1.35+ (beta, on by default), which copies the `topology.kubernetes.io/zone` and `region` labels of the node to the pod, read with the Downward API. |
+| rackAwareness.enabled | bool | `false` | Enable rack awareness. Needs Kubernetes 1.35+ and nodes with the topology label. |
+| rackAwareness.replicaSelector | bool | `true` | Let consumers that set `client.rack` fetch from a replica in their rack (`RackAwareReplicaSelector`) |
+| rackAwareness.topologyKey | string | `"topology.kubernetes.io/zone"` | Node label used as rack |
 | serviceAccount | object | `{"annotations":{},"create":true,"labels":{},"name":""}` | Service account shared by all pods |
 | serviceAccount.annotations | object | `{}` | Annotations for the service account |
 | serviceAccount.create | bool | `true` | Create the service account |

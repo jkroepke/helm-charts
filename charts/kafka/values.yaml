@@ -357,6 +357,18 @@ controller:
     # -- Upper bound for the recommendation
     maxAllowed: {}
 
+# -- Rack awareness: each broker gets its zone (or region) as `broker.rack`, so replicas of a partition are spread over
+# zones. Uses the `PodTopologyLabels` admission of Kubernetes 1.35+ (beta, on by default), which copies the
+# `topology.kubernetes.io/zone` and `region` labels of the node to the pod, read with the Downward API.
+rackAwareness:
+  # -- Enable rack awareness. Needs Kubernetes 1.35+ and nodes with the topology label.
+  enabled: false
+  # @schema enum:[topology.kubernetes.io/zone, topology.kubernetes.io/region]
+  # -- Node label used as rack
+  topologyKey: topology.kubernetes.io/zone
+  # -- Let consumers that set `client.rack` fetch from a replica in their rack (`RackAwareReplicaSelector`)
+  replicaSelector: true
+
 broker:
   # @schema minimum:1
   # -- Number of brokers. Broker node IDs are `100<pod index>` (1000, 1001, …), so they never collide with controller IDs.

@@ -954,6 +954,28 @@
         }
       }
     },
+    "rackAwareness": {
+      "description": "Rack awareness: each broker gets its zone (or region) as `broker.rack`, so replicas of a partition are spread over zones. Uses the `PodTopologyLabels` admission of Kubernetes 1.35+ (beta, on by default), which copies the `topology.kubernetes.io/zone` and `region` labels of the node to the pod, read with the Downward API.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "description": "Enable rack awareness. Needs Kubernetes 1.35+ and nodes with the topology label.",
+          "type": "boolean"
+        },
+        "replicaSelector": {
+          "description": "Let consumers that set `client.rack` fetch from a replica in their rack (`RackAwareReplicaSelector`)",
+          "type": "boolean"
+        },
+        "topologyKey": {
+          "description": "Node label used as rack",
+          "type": "string",
+          "enum": [
+            "topology.kubernetes.io/zone",
+            "topology.kubernetes.io/region"
+          ]
+        }
+      }
+    },
     "serviceAccount": {
       "description": "Service account shared by all pods",
       "type": "object",

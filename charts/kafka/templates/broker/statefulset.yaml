@@ -77,6 +77,16 @@ spec:
               value: /tmp
             - name: KAFKA_GC_LOG_OPTS
               value: "-Xlog:disable -Xlog:all=warning:stdout"
+            {{- if $.Values.rackAwareness.enabled }}
+            {{- if not (semverCompare ">=1.35.0-0" $.Capabilities.KubeVersion.Version) }}
+            {{- fail "rackAwareness needs Kubernetes 1.35+ (PodTopologyLabels admission)" }}
+            {{- end }}
+            # Copied from the node by the PodTopologyLabels admission
+            - name: KAFKA_BROKER_RACK
+              valueFrom:
+                fieldRef:
+                  fieldPath: {{ printf "metadata.labels['%s']" $.Values.rackAwareness.topologyKey }}
+            {{- end }}
             {{- with $values.heapOpts }}
             - name: KAFKA_HEAP_OPTS
               value: {{ . | quote }}

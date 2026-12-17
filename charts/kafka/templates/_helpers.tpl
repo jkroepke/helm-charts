@@ -197,6 +197,9 @@ Input: (dict "root" $ "component" "broker")
 {{- $host := printf "$(POD_NAME).%s.%s.svc.%s" $headless $ns $root.Values.clusterDomain }}
 {{- $_ := set $config "advertised.listeners" (printf "CLIENT://%s:%s,INTERNAL://%s:%s" $host (include "kafka.port.client" $root) $host (include "kafka.port.internal" $root)) }}
 {{- $_ := set $config "inter.broker.listener.name" "INTERNAL" }}
+{{- if and $root.Values.rackAwareness.enabled $root.Values.rackAwareness.replicaSelector }}
+{{- $_ := set $config "replica.selector.class" "org.apache.kafka.common.replica.RackAwareReplicaSelector" }}
+{{- end }}
 {{- end }}
 {{- if $root.Values.tls.enabled }}
 {{- $_ := set $config "ssl.keystore.type" "PKCS12" }}

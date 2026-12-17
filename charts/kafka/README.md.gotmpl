@@ -100,6 +100,13 @@ Clients without an ACL are denied, so add the ACLs before enabling authorization
 that are no longer in the values with `kafka-acls.sh --remove`. A failed Job is not retried after `backoffLimit`; delete it
 and upgrade or sync again.
 
+## Rack awareness
+
+`rackAwareness.enabled` sets `broker.rack` of each broker to the zone of its node, so Kafka spreads the replicas of a
+partition over zones. It uses the `PodTopologyLabels` admission of Kubernetes 1.35+ (beta, on by default), which copies
+`topology.kubernetes.io/zone` and `region` from the node to the pod; no init container or RBAC is needed. Consumers that
+set `client.rack` fetch from a replica in their zone (`rackAwareness.replicaSelector`).
+
 ## Network policies
 
 `networkPolicy.enabled` restricts ingress: the controller port (9093) to controllers and brokers, the inter-broker port
