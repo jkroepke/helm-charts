@@ -369,3 +369,17 @@ spec:
         secretName: {{ printf "%s-tls" (include "kafka.componentName" (dict "root" . "component" "admin")) }}
     {{- end }}
 {{- end }}
+
+{{/*
+Fail on unknown keys in the items of a list, so a typo does not silently change what the Job applies.
+Input: (dict "items" .Values.acls "allowed" (list ...) "path" "acls")
+*/}}
+{{- define "kafka.validateKeys" -}}
+{{- range $i, $item := .items }}
+{{- range $key, $_ := $item }}
+{{- if not (has $key $.allowed) }}
+{{- fail (printf "%s[%d]: unknown key %q, allowed: %s" $.path $i $key (join ", " $.allowed)) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

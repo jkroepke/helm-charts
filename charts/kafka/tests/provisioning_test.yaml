@@ -199,3 +199,41 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: users needs tls.enabled
+
+  - it: should fail on unknown keys, e.g. a typo in an ACL
+    template: provisioning/configmap.yaml
+    set:
+      tls.enabled: true
+      authorization.enabled: true
+      acls:
+        - principal: User:app-a
+          resourceType: topic
+          resourceName: orders
+          operations: [Read]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'acls\[0\]: unknown key "resourceName"'
+
+  - it: should require the name of non-cluster ACLs
+    template: provisioning/configmap.yaml
+    set:
+      tls.enabled: true
+      authorization.enabled: true
+      acls:
+        - principal: User:app-a
+          resourceType: group
+          operations: [Read]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'acls\[0\]: name is required for resourceType group'
+
+  - it: should fail on unknown keys of topics and users
+    template: certificates.yaml
+    set:
+      tls.enabled: true
+      users:
+        - name: app-a
+          secret: x
+    asserts:
+      - failedTemplate:
+          errorPattern: 'users\[0\]: unknown key "secret"'
