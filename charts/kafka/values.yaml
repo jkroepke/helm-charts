@@ -22,7 +22,7 @@ clusterDomain: cluster.local
 # the first start, so it must never change for an existing cluster.
 clusterID: ""
 
-# -- Kafka image. Use `apache/kafka-native` for the GraalVM native image (no JMX, so `jmxExporter` does not work with it).
+# -- Kafka image. `apache/kafka-native` works too, but needs `jmxExporter.enabled=false`.
 image:
   # -- The image registry
   registry: docker.io

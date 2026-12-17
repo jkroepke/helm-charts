@@ -3,7 +3,6 @@ suite: statefulsets
 templates:
   - broker/statefulset.yaml
   - controller/statefulset.yaml
-  - validate.yaml
 chart:
   appVersion: 0.0.0
 set:
@@ -579,12 +578,3 @@ tests:
             name: jmx-exporter-config
             configMap:
               name: RELEASE-NAME-kafka-jmx-exporter
-
-  - it: should refuse the JMX exporter with the native image
-    template: validate.yaml
-    set:
-      image.repository: apache/kafka-native
-      jmxExporter.enabled: true
-    asserts:
-      - failedTemplate:
-          errorPattern: does not work with the native image

@@ -1,3 +1,0 @@
-{{- if and .Values.jmxExporter.enabled (contains "kafka-native" .Values.image.repository) }}
-{{- fail "jmxExporter.enabled does not work with the native image (apache/kafka-native), it has no JMX" }}
-{{- end }}

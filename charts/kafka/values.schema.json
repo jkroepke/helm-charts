@@ -631,7 +631,7 @@
       ]
     },
     "image": {
-      "description": "Kafka image. Use `apache/kafka-native` for the GraalVM native image (no JMX, so `jmxExporter` does not work with it).",
+      "description": "Kafka image. `apache/kafka-native` works too, but needs `jmxExporter.enabled=false`.",
       "type": "object",
       "properties": {
         "pullPolicy": {
