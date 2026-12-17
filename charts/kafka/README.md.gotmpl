@@ -60,8 +60,11 @@ spec:
     kind: Issuer
 ```
 
-Kafka reads the keystores only at startup. Restart the pods after a renewal, for example with
-[Reloader](https://github.com/stakater/Reloader) via `broker.annotations` and `controller.annotations`.
+Kafka reads the keystores at startup. Without restarts, the optional `tls.reloader` sidecar watches the mounted
+Secret and, after a renewal, sets the keystore and truststore location of each listener again as dynamic config
+(`kafka-configs.sh --alter`, controllers via `--bootstrap-controller`), which makes Kafka re-read the files. Otherwise
+restart the pods after a renewal, for example with [Reloader](https://github.com/stakater/Reloader) via
+`broker.annotations` and `controller.annotations`.
 
 ## Topics and ACLs
 

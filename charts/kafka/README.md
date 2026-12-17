@@ -58,8 +58,11 @@ spec:
     kind: Issuer
 ```
 
-Kafka reads the keystores only at startup. Restart the pods after a renewal, for example with
-[Reloader](https://github.com/stakater/Reloader) via `broker.annotations` and `controller.annotations`.
+Kafka reads the keystores at startup. Without restarts, the optional `tls.reloader` sidecar watches the mounted
+Secret and, after a renewal, sets the keystore and truststore location of each listener again as dynamic config
+(`kafka-configs.sh --alter`, controllers via `--bootstrap-controller`), which makes Kafka re-read the files. Otherwise
+restart the pods after a renewal, for example with [Reloader](https://github.com/stakater/Reloader) via
+`broker.annotations` and `controller.annotations`.
 
 ## Topics and ACLs
 
@@ -333,7 +336,7 @@ Kubernetes: `>=1.28.0-0`
 | statefulSetRecreateJob.image.repository | string | `"kubectl"` | The image repository |
 | statefulSetRecreateJob.image.tag | string | `""` | Image tag, defaults to the Kubernetes version of the cluster |
 | statefulSetRecreateJob.patchPVC | bool | `true` | Patch the PVC storage requests before the StatefulSet is recreated |
-| tls | object | `{"ca":{"duration":"87600h","renewBefore":"720h"},"clientAuth":"required","duration":"2160h","enabled":false,"extraDnsNames":[],"issuerRef":{"group":"cert-manager.io","kind":"Issuer","name":""},"keystorePassword":"changeit","privateKey":{"algorithm":"ECDSA","size":384},"renewBefore":"360h"}` | TLS for all listeners (client, inter-broker and controller), issued by cert-manager v1.17+. Each role gets a certificate with a PKCS#12 keystore and truststore. The keystores are only read at startup, so a renewed certificate needs a rolling restart, e.g. with https://github.com/stakater/Reloader (`reloader.stakater.com/auto` in `broker.annotations` and `controller.annotations`). With `clientAuth: required` clients authenticate with a certificate, and their principal is `User:<CN>` of that certificate. The brokers use `User:<fullname>-broker`, the controllers `User:<fullname>-controller` and the exporter `User:<fullname>-exporter`. |
+| tls | object | `{"ca":{"duration":"87600h","renewBefore":"720h"},"clientAuth":"required","duration":"2160h","enabled":false,"extraDnsNames":[],"issuerRef":{"group":"cert-manager.io","kind":"Issuer","name":""},"keystorePassword":"changeit","privateKey":{"algorithm":"ECDSA","size":384},"reloader":{"enabled":false,"interval":60,"resources":{"limits":{"memory":"320Mi"},"requests":{"cpu":"5m","memory":"64Mi"}}},"renewBefore":"360h"}` | TLS for all listeners (client, inter-broker and controller), issued by cert-manager v1.17+. Each role gets a certificate with a PKCS#12 keystore and truststore. The keystores are only read at startup, so a renewed certificate needs a rolling restart, e.g. with https://github.com/stakater/Reloader (`reloader.stakater.com/auto` in `broker.annotations` and `controller.annotations`). With `clientAuth: required` clients authenticate with a certificate, and their principal is `User:<CN>` of that certificate. The brokers use `User:<fullname>-broker`, the controllers `User:<fullname>-controller` and the exporter `User:<fullname>-exporter`. |
 | tls.ca | object | `{"duration":"87600h","renewBefore":"720h"}` | Root CA created when `issuerRef.name` is empty |
 | tls.ca.duration | string | `"87600h"` | CA certificate duration |
 | tls.ca.renewBefore | string | `"720h"` | Renew the CA certificate this long before it expires |
@@ -349,6 +352,10 @@ Kubernetes: `>=1.28.0-0`
 | tls.privateKey | object | `{"algorithm":"ECDSA","size":384}` | Private key of the issued certificates |
 | tls.privateKey.algorithm | string | `"ECDSA"` | Private key algorithm |
 | tls.privateKey.size | int | `384` | Private key size; for ECDSA 256, 384 or 521 |
+| tls.reloader | object | `{"enabled":false,"interval":60,"resources":{"limits":{"memory":"320Mi"},"requests":{"cpu":"5m","memory":"64Mi"}}}` | Optional sidecar that reloads renewed certificates without a restart: when the mounted Secret changes, it sets the keystore and truststore location of each listener again as dynamic config, which makes Kafka re-read the files. It uses `provisioning.image` for the Kafka CLI tools. |
+| tls.reloader.enabled | bool | `false` | Enable the sidecar in the controller and broker pods |
+| tls.reloader.interval | int | `60` | Seconds between checks of the mounted certificate |
+| tls.reloader.resources | object | `{"limits":{"memory":"320Mi"},"requests":{"cpu":"5m","memory":"64Mi"}}` | Resource requests and limits. A reload starts a short-lived JVM. |
 | tls.renewBefore | string | `"360h"` | Renew the certificate this long before it expires |
 | topics | list | `[]` | Topics created by the provisioning Job. Existing topics are updated: more partitions and the given `config` are applied, fewer partitions or another replication factor only print a warning. Topics removed from this list are not deleted. `partitions` and `replicationFactor` default to the cluster defaults. |
 | users | list | `[]` | Client certificates for applications, issued by the chart CA (needs `tls.enabled`). The principal is `User:<name>`, the Secret `<secretName>` (default `<fullname>-user-<name>`) holds `tls.crt`, `tls.key`, `ca.crt` and the PKCS#12 `keystore.p12`/`truststore.p12` with `tls.keystorePassword`. |

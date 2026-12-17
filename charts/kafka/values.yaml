@@ -134,6 +134,22 @@ tls:
     kind: Issuer
     # -- Group of the issuer
     group: cert-manager.io
+  # -- Optional sidecar that reloads renewed certificates without a restart: when the mounted Secret changes, it sets the
+  # keystore and truststore location of each listener again as dynamic config, which makes Kafka re-read the files.
+  # It uses `provisioning.image` for the Kafka CLI tools.
+  reloader:
+    # -- Enable the sidecar in the controller and broker pods
+    enabled: false
+    # -- Seconds between checks of the mounted certificate
+    interval: 60
+    # @schema skipProperties:true;additionalProperties:true
+    # -- Resource requests and limits. A reload starts a short-lived JVM.
+    resources:
+      requests:
+        cpu: 5m
+        memory: 64Mi
+      limits:
+        memory: 320Mi
   # @schema additionalProperties:false
   # -- Root CA created when `issuerRef.name` is empty
   ca:

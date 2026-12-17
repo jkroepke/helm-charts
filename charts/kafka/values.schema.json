@@ -1250,6 +1250,25 @@
           },
           "additionalProperties": false
         },
+        "reloader": {
+          "description": "Optional sidecar that reloads renewed certificates without a restart: when the mounted Secret changes, it sets the keystore and truststore location of each listener again as dynamic config, which makes Kafka re-read the files. It uses `provisioning.image` for the Kafka CLI tools.",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "description": "Enable the sidecar in the controller and broker pods",
+              "type": "boolean"
+            },
+            "interval": {
+              "description": "Seconds between checks of the mounted certificate",
+              "type": "integer"
+            },
+            "resources": {
+              "description": "Resource requests and limits. A reload starts a short-lived JVM.",
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        },
         "renewBefore": {
           "description": "Renew the certificate this long before it expires",
           "type": "string"
