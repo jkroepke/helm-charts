@@ -30,6 +30,14 @@ tests:
           path: spec.template.metadata.labels.team
           value: platform
 
+  - it: should keep release names like "n" or "on" as strings in the pod labels
+    release:
+      name: "on"
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/instance"]
+          value: "on"
+
   - it: should disable the GC log and need no writable log directory
     templates:
       - broker/statefulset.yaml
