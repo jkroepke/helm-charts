@@ -94,9 +94,9 @@ containerSecurityContext:
       - ALL
 
 # -- TLS for all listeners (client, inter-broker and controller), issued by cert-manager v1.17+.
-# Each role gets a certificate with a PKCS#12 keystore and truststore. The keystores are only read at startup, so a renewed
-# certificate needs a rolling restart, e.g. with https://github.com/stakater/Reloader (`reloader.stakater.com/auto` in
-# `broker.annotations` and `controller.annotations`).
+# Each role gets a certificate with a PKCS#12 keystore and truststore. Brokers reload a renewed certificate with
+# `tls.reloader`. Controllers read it only at startup and need a rolling restart, e.g. with
+# https://github.com/stakater/Reloader (`reloader.stakater.com/auto` in `controller.annotations`).
 # With `clientAuth: required` clients authenticate with a certificate, and their principal is `User:<CN>` of that
 # certificate. The brokers use `User:<fullname>-broker`, the controllers `User:<fullname>-controller` and the exporter
 # `User:<fullname>-exporter`.
@@ -134,6 +134,24 @@ tls:
     kind: Issuer
     # -- Group of the issuer
     group: cert-manager.io
+  # -- Sidecar in the broker pods that reloads a renewed certificate without a restart: when the mounted Secret changes,
+  # it sets the keystore and truststore location of the CLIENT and INTERNAL listeners and of the CONTROLLER client config
+  # again as dynamic config, which makes Kafka re-read the files. The connections to the controllers pick up the new
+  # certificate only with Kafka 4.5+ (KAFKA-20025). Controllers always need a restart after a renewal. Uses
+  # `provisioning.image` for the Kafka CLI tools.
+  reloader:
+    # -- Enable the sidecar in the broker pods
+    enabled: true
+    # -- Seconds between checks of the mounted certificate
+    interval: 60
+    # @schema skipProperties:true;additionalProperties:true
+    # -- Resource requests and limits. A reload starts a short-lived JVM.
+    resources:
+      requests:
+        cpu: 5m
+        memory: 64Mi
+      limits:
+        memory: 320Mi
   # @schema additionalProperties:false
   # -- Root CA created when `issuerRef.name` is empty
   ca:

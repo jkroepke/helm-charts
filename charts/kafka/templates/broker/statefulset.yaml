@@ -56,8 +56,9 @@ spec:
       securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- if $.Values.jmxExporter.enabled }}
+      {{- if or $.Values.jmxExporter.enabled (and $.Values.tls.enabled $.Values.tls.reloader.enabled) }}
       initContainers:
+        {{- if $.Values.jmxExporter.enabled }}
         # Downloads the JMX exporter Java agent and checks its SHA-256
         - name: jmx-exporter-agent
           image: {{ include "kafka.image" (dict "image" $.Values.image "defaultTag" $.Chart.AppVersion) | quote }}
@@ -85,6 +86,55 @@ spec:
           volumeMounts:
             - name: jmx-exporter
               mountPath: /opt/jmx-exporter
+        {{- end }}
+        {{- if and $.Values.tls.enabled $.Values.tls.reloader.enabled }}
+        # Native sidecar: reloads a renewed certificate, see tls.reloader
+        - name: tls-reloader
+          restartPolicy: Always
+          image: {{ include "kafka.image" (dict "image" $.Values.provisioning.image "defaultTag" $.Chart.AppVersion) | quote }}
+          imagePullPolicy: {{ $.Values.provisioning.image.pullPolicy }}
+          command: [/bin/bash, /etc/tls-reloader/tls-reloader.sh]
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_INDEX
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['apps.kubernetes.io/pod-index']
+            - name: NODE_ID
+              value: "100$(POD_INDEX)"
+            - name: BOOTSTRAP
+              value: {{ printf "$(POD_NAME).%s.%s.svc.%s:%s" (include "kafka.headlessServiceName" $ctx) (include "kafka.namespace" $) $.Values.clusterDomain (include "kafka.port.internal" $) | quote }}
+            - name: INTERVAL
+              value: {{ $.Values.tls.reloader.interval | quote }}
+            - name: KEYSTORE_PASSWORD
+              value: {{ $.Values.tls.keystorePassword | quote }}
+            - name: KAFKA_HEAP_OPTS
+              value: -Xmx128m
+            - name: KAFKA_JVM_PERFORMANCE_OPTS
+              value: -XX:+UseSerialGC -XX:TieredStopAtLevel=1
+            - name: LOG_DIR
+              value: /tmp
+          {{- with $.Values.tls.reloader.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $.Values.containerSecurityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: tls
+              mountPath: /etc/kafka/tls
+              readOnly: true
+            - name: tls-reloader
+              mountPath: /etc/tls-reloader
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+        {{- end }}
       {{- end }}
       containers:
         - name: kafka
@@ -268,6 +318,11 @@ spec:
         - name: tls
           secret:
             secretName: {{ printf "%s-tls" $name }}
+        {{- end }}
+        {{- if and $.Values.tls.enabled $.Values.tls.reloader.enabled }}
+        - name: tls-reloader
+          configMap:
+            name: {{ include "kafka.componentName" (dict "root" $ "component" "tls-reloader") }}
         {{- end }}
         {{- if $.Values.jmxExporter.enabled }}
         - name: jmx-exporter

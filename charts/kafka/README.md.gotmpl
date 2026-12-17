@@ -61,11 +61,12 @@ spec:
     kind: Issuer
 ```
 
-Kafka reads the keystores at startup. Restart the pods after a renewal, for example with
-[Reloader](https://github.com/stakater/Reloader) (`reloader.stakater.com/auto: "true"` in `broker.annotations` and
-`controller.annotations`). The default `renewBefore` leaves 15 days for that. Reloading the listener keystores as
-dynamic config is not enough: the listeners serve the new certificate, but the connections a broker opens to the
-controllers keep the old one and fail once it expires (KAFKA-20025, fixed in Kafka 4.5).
+Brokers reload a renewed certificate without a restart: the `tls.reloader` sidecar watches the mounted Secret and sets
+the keystore and truststore location of the CLIENT and INTERNAL listeners and of the CONTROLLER client config again as
+dynamic config, which makes Kafka re-read the files. Kafka before 4.5 keeps the old certificate for the broker's
+connections to the controllers (KAFKA-20025), so with 4.4 restart the brokers within `renewBefore` as well.
+Controllers only read their keystore at startup (KAFKA-20583), so roll them after a renewal, for example with
+[Reloader](https://github.com/stakater/Reloader) (`reloader.stakater.com/auto: "true"` in `controller.annotations`).
 
 ## Rolling updates
 

@@ -1152,7 +1152,7 @@
       }
     },
     "tls": {
-      "description": "TLS for all listeners (client, inter-broker and controller), issued by cert-manager v1.17+. Each role gets a certificate with a PKCS#12 keystore and truststore. The keystores are only read at startup, so a renewed certificate needs a rolling restart, e.g. with https://github.com/stakater/Reloader (`reloader.stakater.com/auto` in `broker.annotations` and `controller.annotations`). With `clientAuth: required` clients authenticate with a certificate, and their principal is `User:\u003cCN\u003e` of that certificate. The brokers use `User:\u003cfullname\u003e-broker`, the controllers `User:\u003cfullname\u003e-controller` and the exporter `User:\u003cfullname\u003e-exporter`.",
+      "description": "TLS for all listeners (client, inter-broker and controller), issued by cert-manager v1.17+. Each role gets a certificate with a PKCS#12 keystore and truststore. Brokers reload a renewed certificate with `tls.reloader`. Controllers read it only at startup and need a rolling restart, e.g. with https://github.com/stakater/Reloader (`reloader.stakater.com/auto` in `controller.annotations`). With `clientAuth: required` clients authenticate with a certificate, and their principal is `User:\u003cCN\u003e` of that certificate. The brokers use `User:\u003cfullname\u003e-broker`, the controllers `User:\u003cfullname\u003e-controller` and the exporter `User:\u003cfullname\u003e-exporter`.",
       "type": "object",
       "properties": {
         "ca": {
@@ -1240,6 +1240,25 @@
             }
           },
           "additionalProperties": false
+        },
+        "reloader": {
+          "description": "Sidecar in the broker pods that reloads a renewed certificate without a restart: when the mounted Secret changes, it sets the keystore and truststore location of the CLIENT and INTERNAL listeners and of the CONTROLLER client config again as dynamic config, which makes Kafka re-read the files. The connections to the controllers pick up the new certificate only with Kafka 4.5+ (KAFKA-20025). Controllers always need a restart after a renewal. Uses `provisioning.image` for the Kafka CLI tools.",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "description": "Enable the sidecar in the broker pods",
+              "type": "boolean"
+            },
+            "interval": {
+              "description": "Seconds between checks of the mounted certificate",
+              "type": "integer"
+            },
+            "resources": {
+              "description": "Resource requests and limits. A reload starts a short-lived JVM.",
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
         },
         "renewBefore": {
           "description": "Renew the certificate this long before it expires",
