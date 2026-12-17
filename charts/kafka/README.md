@@ -143,8 +143,10 @@ Kafka does not move partitions to new brokers, and a removed broker takes its re
 `volumeClaimTemplates` of a StatefulSet are immutable. With `controller.statefulSetRecreateJob.enabled` or
 `broker.statefulSetRecreateJob.enabled`, a pre-upgrade Job (like in the Loki chart) patches the PVCs to the new
 `persistence.size` and deletes the StatefulSet with `--cascade=orphan`; the upgrade recreates it, the pods keep running.
-The StorageClass needs `allowVolumeExpansion: true`. The Job compares against the live StatefulSet with `lookup`, so it
-only works with `helm upgrade`, not with `helm template` or Argo CD.
+The StorageClass needs `allowVolumeExpansion: true`; otherwise the PVC patch is rejected and the upgrade fails before
+anything is changed. The Job compares against the live StatefulSet with `lookup`, so it only works with `helm upgrade`,
+not with `helm template` or Argo CD. If the pod template was changed outside of Helm (`kubectl rollout restart`, Reloader),
+the recreated StatefulSet rolls the pods once.
 
 ## Maintainers
 

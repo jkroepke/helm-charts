@@ -34,6 +34,9 @@ spec:
         {{- end }}
       annotations:
         checksum/log4j2: {{ tpl ($.Files.Get "files/log4j2.yaml") $ | sha256sum }}
+        {{- if and $.Values.tls.enabled $.Values.tls.reloader.enabled }}
+        checksum/tls-reloader: {{ $.Files.Get "files/tls-reloader.sh" | sha256sum }}
+        {{- end }}
         {{- if $.Values.jmxExporter.enabled }}
         checksum/jmx-exporter-config: {{ include "kafka.jmxExporterConfig" $ | sha256sum }}
         {{- end }}

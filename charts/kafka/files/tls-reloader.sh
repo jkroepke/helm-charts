@@ -28,9 +28,14 @@ done
 
 checksum() { cat "${TLS}/keystore.p12" "${TLS}/truststore.p12" | sha256sum; }
 
+# PID 1 gets no default signal handlers: exit on SIGTERM instead of holding up the pod shutdown
+trap 'exit 0' TERM INT
+
 last=$(checksum)
 echo "Watching ${TLS} every ${INTERVAL}s for broker ${NODE_ID}"
-while sleep "$INTERVAL"; do
+while true; do
+  sleep "$INTERVAL" &
+  wait $!
   current=$(checksum)
   [[ "$current" == "$last" ]] && continue
   echo "Certificate changed, reloading listeners ${LISTENERS[*]}"
