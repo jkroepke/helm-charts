@@ -105,6 +105,14 @@ partition over zones. It uses the `PodTopologyLabels` admission of Kubernetes 1.
 `topology.kubernetes.io/zone` and `region` from the node to the pod; no init container or RBAC is needed. Consumers that
 set `client.rack` fetch from a replica in their zone (`rackAwareness.replicaSelector`).
 
+## Alerts and dashboards
+
+`prometheusRule.enabled` creates a PrometheusRule with alerts for the controller quorum, offline, under-replicated and
+under-min-ISR partitions, offline log directories (these need `jmxExporter.enabled`), missing brokers and consumer group
+lag (Kafka exporter) and filling volumes (kubelet volume metrics). Single alerts can be left out with
+`prometheusRule.disabledAlerts`. `dashboards.enabled` adds a Grafana dashboard as a ConfigMap with the
+`grafana_dashboard: "1"` label of the Grafana chart's dashboard sidecar.
+
 ## Network policies
 
 `networkPolicy.enabled` restricts ingress: the controller port (9093) to controllers and brokers, the inter-broker port
@@ -228,6 +236,11 @@ Kubernetes: `>=1.28.0-0`
 | controller.verticalPodAutoscaler.maxAllowed | object | `{}` | Upper bound for the recommendation |
 | controller.verticalPodAutoscaler.minAllowed | object | `{}` | Lower bound for the recommendation |
 | controller.verticalPodAutoscaler.updateMode | string | `"Off"` | Update mode. `Off` only records recommendations. |
+| dashboards | object | `{"annotations":{},"enabled":false,"labels":{"grafana_dashboard":"1"},"namespace":""}` | Grafana dashboards as ConfigMaps for the dashboard sidecar of the Grafana chart |
+| dashboards.annotations | object | `{}` | Annotations of the ConfigMaps, e.g. `{grafana_folder: Kafka}` |
+| dashboards.enabled | bool | `false` | Create the dashboard ConfigMaps |
+| dashboards.labels | object | `{"grafana_dashboard":"1"}` | Labels of the ConfigMaps, matched by the sidecar |
+| dashboards.namespace | string | `""` | Namespace of the ConfigMaps, defaults to the release namespace |
 | exporter | object | `{"affinity":{},"enabled":true,"extraArgs":[],"image":{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"danielqsj/kafka-exporter","tag":"v1.12.0"},"kafkaVersion":"4.0.0","labels":{},"livenessProbe":{"httpGet":{"path":"/healthz","port":"metrics"},"periodSeconds":30,"timeoutSeconds":10},"nodeSelector":{},"podAnnotations":{},"podLabels":{},"priorityClassName":"","readinessProbe":{"httpGet":{"path":"/healthz","port":"metrics"},"periodSeconds":10,"timeoutSeconds":10},"resources":{"limits":{"memory":"256Mi"},"requests":{"cpu":"10m","memory":"64Mi"}},"tolerations":[]}` | Kafka exporter (https://github.com/danielqsj/kafka_exporter) for topic, partition and consumer group metrics |
 | exporter.affinity | object | `{}` | Affinity |
 | exporter.enabled | bool | `true` | Deploy the Kafka exporter |
@@ -276,6 +289,14 @@ Kubernetes: `>=1.28.0-0`
 | networkPolicy.enabled | bool | `false` | Create the NetworkPolicies |
 | networkPolicy.metricsPeers | list | `[]` | Peers allowed to the metrics ports of the JMX and Kafka exporters. Empty allows all. |
 | podSecurityContext | object | `{"fsGroup":1000,"fsGroupChangePolicy":"OnRootMismatch","runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod security context for all pods. The Kafka images run as `appuser` (UID 1000). |
+| prometheusRule | object | `{"annotations":{},"consumerGroupLagThreshold":1000,"disabledAlerts":[],"enabled":false,"extraRules":[],"labels":{},"volumeFreePercentWarning":15}` | PrometheusRule (Prometheus Operator) with alerts for the controller quorum, offline, under-replicated and under-min-ISR partitions (needs `jmxExporter.enabled`), missing brokers and consumer group lag (needs `exporter.enabled`) and full volumes (needs the kubelet volume metrics). |
+| prometheusRule.annotations | object | `{}` | Annotations |
+| prometheusRule.consumerGroupLagThreshold | int | `1000` | Lag of a consumer group per topic that fires `KafkaConsumerGroupLag` |
+| prometheusRule.disabledAlerts | list | `[]` | Alerts to leave out, e.g. `[KafkaConsumerGroupLag]` |
+| prometheusRule.enabled | bool | `false` | Create the PrometheusRule |
+| prometheusRule.extraRules | list | `[]` | Extra rules added to the group |
+| prometheusRule.labels | object | `{}` | Extra labels, e.g. to match the `ruleSelector` of Prometheus |
+| prometheusRule.volumeFreePercentWarning | int | `15` | Free space of a broker volume in percent below which `KafkaVolumeFillingUp` fires |
 | provisioning | object | `{"backoffLimit":6,"image":{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"apache/kafka","tag":""},"nodeSelector":{},"podAnnotations":{},"resources":{"limits":{"memory":"384Mi"},"requests":{"cpu":"100m","memory":"384Mi"}},"tolerations":[],"waitTimeoutSeconds":600}` | Job that applies `topics` and `acls`. It is a plain Job named after a hash of its content, so Helm, Argo CD and Flux run it again when the content changes. It waits for the brokers and retries. To rerun a failed Job, delete it and upgrade (or sync) again. |
 | provisioning.backoffLimit | int | `6` | Retries of the Job |
 | provisioning.image | object | `{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"apache/kafka","tag":""}` | Image with the Kafka CLI tools. Defaults to `apache/kafka` with the chart appVersion, also with `apache/kafka-native`. |

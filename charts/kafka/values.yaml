@@ -661,5 +661,42 @@ serviceMonitor:
   # -- Metric relabelings
   metricRelabelings: []
 
+# -- PrometheusRule (Prometheus Operator) with alerts for the controller quorum, offline, under-replicated and under-min-ISR
+# partitions (needs `jmxExporter.enabled`), missing brokers and consumer group lag (needs `exporter.enabled`) and full
+# volumes (needs the kubelet volume metrics).
+prometheusRule:
+  # -- Create the PrometheusRule
+  enabled: false
+  # @schema additionalProperties:{"type":"string"}
+  # -- Extra labels, e.g. to match the `ruleSelector` of Prometheus
+  labels: {}
+  # @schema additionalProperties:{"type":"string"}
+  # -- Annotations
+  annotations: {}
+  # -- Lag of a consumer group per topic that fires `KafkaConsumerGroupLag`
+  consumerGroupLagThreshold: 1000
+  # -- Free space of a broker volume in percent below which `KafkaVolumeFillingUp` fires
+  volumeFreePercentWarning: 15
+  # @schema item:string
+  # -- Alerts to leave out, e.g. `[KafkaConsumerGroupLag]`
+  disabledAlerts: []
+  # @schema item:object
+  # -- Extra rules added to the group
+  extraRules: []
+
+# -- Grafana dashboards as ConfigMaps for the dashboard sidecar of the Grafana chart
+dashboards:
+  # -- Create the dashboard ConfigMaps
+  enabled: false
+  # @schema additionalProperties:{"type":"string"}
+  # -- Labels of the ConfigMaps, matched by the sidecar
+  labels:
+    grafana_dashboard: "1"
+  # @schema additionalProperties:{"type":"string"}
+  # -- Annotations of the ConfigMaps, e.g. `{grafana_folder: Kafka}`
+  annotations: {}
+  # -- Namespace of the ConfigMaps, defaults to the release namespace
+  namespace: ""
+
 # -- Extra manifests, rendered with `tpl`
 extraManifests: []

@@ -107,6 +107,14 @@ partition over zones. It uses the `PodTopologyLabels` admission of Kubernetes 1.
 `topology.kubernetes.io/zone` and `region` from the node to the pod; no init container or RBAC is needed. Consumers that
 set `client.rack` fetch from a replica in their zone (`rackAwareness.replicaSelector`).
 
+## Alerts and dashboards
+
+`prometheusRule.enabled` creates a PrometheusRule with alerts for the controller quorum, offline, under-replicated and
+under-min-ISR partitions, offline log directories (these need `jmxExporter.enabled`), missing brokers and consumer group
+lag (Kafka exporter) and filling volumes (kubelet volume metrics). Single alerts can be left out with
+`prometheusRule.disabledAlerts`. `dashboards.enabled` adds a Grafana dashboard as a ConfigMap with the
+`grafana_dashboard: "1"` label of the Grafana chart's dashboard sidecar.
+
 ## Network policies
 
 `networkPolicy.enabled` restricts ingress: the controller port (9093) to controllers and brokers, the inter-broker port

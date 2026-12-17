@@ -1,0 +1,78 @@
+# $schema: https://raw.githubusercontent.com/helm-unittest/helm-unittest/refs/heads/main/schema/helm-testsuite.json
+suite: alerts and dashboards
+templates:
+  - prometheusrule.yaml
+  - dashboards.yaml
+tests:
+  - it: should render neither by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: should only alert on exporter metrics and volumes without the JMX exporter
+    template: prometheusrule.yaml
+    set:
+      prometheusRule.enabled: true
+    asserts:
+      - lengthEqual:
+          path: spec.groups[0].rules
+          count: 3
+      - equal:
+          path: spec.groups[0].rules[0].alert
+          value: KafkaBrokersMissing
+      - equal:
+          path: spec.groups[0].rules[0].expr
+          value: max(kafka_brokers{namespace="NAMESPACE",service="RELEASE-NAME-kafka-exporter"}) < 3
+
+  - it: should add the JMX alerts scoped to the headless Services, and skip disabled alerts
+    template: prometheusrule.yaml
+    set:
+      prometheusRule:
+        enabled: true
+        disabledAlerts: [KafkaConsumerGroupLag]
+        labels:
+          release: prometheus
+        extraRules:
+          - alert: Custom
+            expr: vector(1)
+      jmxExporter.enabled: true
+    asserts:
+      - lengthEqual:
+          path: spec.groups[0].rules
+          count: 10
+      - equal:
+          path: metadata.labels.release
+          value: prometheus
+      - equal:
+          path: spec.groups[0].rules[0].expr
+          value: sum(kafka_controller_kafkacontroller_activecontrollercount{namespace="NAMESPACE",service="RELEASE-NAME-kafka-controller-headless"}) != 1
+      - notContains:
+          path: spec.groups[0].rules
+          content:
+            alert: KafkaConsumerGroupLag
+          any: true
+      - equal:
+          path: spec.groups[0].rules[9].alert
+          value: Custom
+
+  - it: should render the dashboard ConfigMap for the Grafana sidecar
+    template: dashboards.yaml
+    set:
+      dashboards:
+        enabled: true
+        namespace: monitoring
+        annotations:
+          grafana_folder: Kafka
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: monitoring
+      - equal:
+          path: metadata.labels.grafana_dashboard
+          value: "1"
+      - equal:
+          path: metadata.annotations.grafana_folder
+          value: Kafka
+      - matchRegex:
+          path: data["kafka.json"]
+          pattern: '"uid": "kafka-helm-chart"'

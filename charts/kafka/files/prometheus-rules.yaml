@@ -1,0 +1,83 @@
+{{- $ns := include "kafka.namespace" . }}
+{{- $broker := printf "namespace=%q,service=%q" $ns (include "kafka.headlessServiceName" (dict "root" . "component" "broker")) }}
+{{- $controller := printf "namespace=%q,service=%q" $ns (include "kafka.headlessServiceName" (dict "root" . "component" "controller")) }}
+{{- $exporter := printf "namespace=%q,service=%q" $ns (include "kafka.componentName" (dict "root" . "component" "exporter")) }}
+{{- $sts := include "kafka.componentName" (dict "root" . "component" "broker") }}
+{{- $rule := .Values.prometheusRule }}
+{{- if .Values.jmxExporter.enabled }}
+- alert: KafkaNoActiveController
+  expr: sum(kafka_controller_kafkacontroller_activecontrollercount{ {{- $controller }}}) != 1
+  for: 1m
+  labels:
+    severity: critical
+  annotations:
+    summary: Kafka has {{ "{{ $value }}" }} active controllers instead of 1
+- alert: KafkaControllerQuorumWithoutLeader
+  expr: max by (pod) (kafka_server_raftmetrics_current_leader{ {{- $controller }}}) < 0
+  for: 1m
+  labels:
+    severity: critical
+  annotations:
+    summary: Controller {{ "{{ $labels.pod }}" }} does not know a quorum leader
+- alert: KafkaOfflinePartitions
+  expr: max(kafka_controller_kafkacontroller_offlinepartitionscount{ {{- $controller }}}) > 0
+  for: 1m
+  labels:
+    severity: critical
+  annotations:
+    summary: "{{ "{{ $value }}" }} Kafka partitions have no leader"
+- alert: KafkaUnderMinIsrPartitions
+  expr: sum by (pod) (kafka_server_replicamanager_underminisrpartitioncount{ {{- $broker }}}) > 0
+  for: 5m
+  labels:
+    severity: critical
+  annotations:
+    summary: Broker {{ "{{ $labels.pod }}" }} leads {{ "{{ $value }}" }} partitions below min.insync.replicas, producers with acks=all fail
+- alert: KafkaUnderReplicatedPartitions
+  expr: sum by (pod) (kafka_server_replicamanager_underreplicatedpartitions{ {{- $broker }}}) > 0
+  for: 10m
+  labels:
+    severity: warning
+  annotations:
+    summary: Broker {{ "{{ $labels.pod }}" }} leads {{ "{{ $value }}" }} under-replicated partitions
+- alert: KafkaOfflineLogDirectory
+  expr: sum by (pod) (kafka_log_logmanager_offlinelogdirectorycount{ {{- $broker }}}) > 0
+  for: 1m
+  labels:
+    severity: critical
+  annotations:
+    summary: Broker {{ "{{ $labels.pod }}" }} has an offline log directory
+- alert: KafkaMetricsDown
+  expr: up{ {{- $broker }}} == 0 or up{ {{- $controller }}} == 0
+  for: 5m
+  labels:
+    severity: warning
+  annotations:
+    summary: JMX exporter of {{ "{{ $labels.pod }}" }} can not be scraped, the pod may be down
+{{- end }}
+{{- if .Values.exporter.enabled }}
+- alert: KafkaBrokersMissing
+  expr: max(kafka_brokers{ {{- $exporter }}}) < {{ .Values.broker.replicas }}
+  for: 5m
+  labels:
+    severity: critical
+  annotations:
+    summary: Only {{ "{{ $value }}" }} of {{ .Values.broker.replicas }} Kafka brokers are in the cluster
+- alert: KafkaConsumerGroupLag
+  expr: sum by (consumergroup, topic) (kafka_consumergroup_lag{ {{- $exporter }}}) > {{ $rule.consumerGroupLagThreshold }}
+  for: 15m
+  labels:
+    severity: warning
+  annotations:
+    summary: Consumer group {{ "{{ $labels.consumergroup }}" }} lags {{ "{{ $value }}" }} messages behind on {{ "{{ $labels.topic }}" }}
+{{- end }}
+- alert: KafkaVolumeFillingUp
+  expr: |-
+    kubelet_volume_stats_available_bytes{namespace={{ $ns | quote }},persistentvolumeclaim=~{{ printf "data-%s-[0-9]+" $sts | quote }}}
+      / kubelet_volume_stats_capacity_bytes{namespace={{ $ns | quote }},persistentvolumeclaim=~{{ printf "data-%s-[0-9]+" $sts | quote }}}
+      * 100 < {{ $rule.volumeFreePercentWarning }}
+  for: 15m
+  labels:
+    severity: warning
+  annotations:
+    summary: Kafka volume {{ "{{ $labels.persistentvolumeclaim }}" }} has only {{ "{{ $value | humanize }}" }}% free space

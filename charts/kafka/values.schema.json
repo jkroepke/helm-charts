@@ -601,6 +601,39 @@
         }
       }
     },
+    "dashboards": {
+      "description": "Grafana dashboards as ConfigMaps for the dashboard sidecar of the Grafana chart",
+      "type": "object",
+      "properties": {
+        "annotations": {
+          "description": "Annotations of the ConfigMaps, e.g. `{grafana_folder: Kafka}`",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "enabled": {
+          "description": "Create the dashboard ConfigMaps",
+          "type": "boolean"
+        },
+        "labels": {
+          "description": "Labels of the ConfigMaps, matched by the sidecar",
+          "type": "object",
+          "properties": {
+            "grafana_dashboard": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "namespace": {
+          "description": "Namespace of the ConfigMaps, defaults to the release namespace",
+          "type": "string"
+        }
+      }
+    },
     "exporter": {
       "description": "Kafka exporter (https://github.com/danielqsj/kafka_exporter) for topic, partition and consumer group metrics",
       "type": "object",
@@ -889,6 +922,52 @@
       "description": "Pod security context for all pods. The Kafka images run as `appuser` (UID 1000).",
       "type": "object",
       "additionalProperties": true
+    },
+    "prometheusRule": {
+      "description": "PrometheusRule (Prometheus Operator) with alerts for the controller quorum, offline, under-replicated and under-min-ISR partitions (needs `jmxExporter.enabled`), missing brokers and consumer group lag (needs `exporter.enabled`) and full volumes (needs the kubelet volume metrics).",
+      "type": "object",
+      "properties": {
+        "annotations": {
+          "description": "Annotations",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "consumerGroupLagThreshold": {
+          "description": "Lag of a consumer group per topic that fires `KafkaConsumerGroupLag`",
+          "type": "integer"
+        },
+        "disabledAlerts": {
+          "description": "Alerts to leave out, e.g. `[KafkaConsumerGroupLag]`",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "enabled": {
+          "description": "Create the PrometheusRule",
+          "type": "boolean"
+        },
+        "extraRules": {
+          "description": "Extra rules added to the group",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "labels": {
+          "description": "Extra labels, e.g. to match the `ruleSelector` of Prometheus",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "volumeFreePercentWarning": {
+          "description": "Free space of a broker volume in percent below which `KafkaVolumeFillingUp` fires",
+          "type": "integer"
+        }
+      }
     },
     "provisioning": {
       "description": "Job that applies `topics` and `acls`. It is a plain Job named after a hash of its content, so Helm, Argo CD and Flux run it again when the content changes. It waits for the brokers and retries. To rerun a failed Job, delete it and upgrade (or sync) again.",
