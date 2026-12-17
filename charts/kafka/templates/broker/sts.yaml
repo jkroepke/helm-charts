@@ -1,0 +1,200 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  annotations:
+    arbeitsagentur.de/maintainer: IT-Systemhaus.K13-Team-OPDT@arbeitsagentur.de
+    reloader.stakater.com/auto: "true"
+  name: kafka-broker
+  labels:
+    app.kubernetes.io/name: kafka
+    app.kubernetes.io/component: broker
+    app.kubernetes.io/managed-by: "Helm"
+spec:
+  replicas: {{ .Values.broker.replicas }}
+  serviceName: kafka-broker
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kafka
+      app.kubernetes.io/component: broker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kafka
+        app.kubernetes.io/component: broker
+      {{- if .Values.jmxExporter.enabled }}
+      annotations:
+        prometheus.io/path: "/metrics"
+        prometheus.io/port: "5556"
+        prometheus.io/scrape: "true"
+      {{- end }}
+    spec:
+      serviceAccountName: kafka
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: registry
+      enableServiceLinks: false
+      containers:
+        - name: kafka
+          image: "{{ .Values.image.registry }}/{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          env:
+            - name: CLUSTER_ID
+              value: {{ required "please define a clusterID" .Values.clusterID | quote }}
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  apiVersion: v1
+                  fieldPath: metadata.namespace
+            - name: POD_INDEX
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['apps.kubernetes.io/pod-index']
+            - name: KAFKA_NODE_ID
+              value: "1$(POD_INDEX)"
+            - name: KAFKA_JVM_PERFORMANCE_OPTS
+              value: "-XX:InitialRAMPercentage=75 -XX:MaxRAMPercentage=75"
+            - name: KAFKA_PROCESS_ROLES
+              value: broker
+            - name: KAFKA_LISTENERS
+              value: 'PLAINTEXT://:9092'
+            - name: KAFKA_ADVERTISED_LISTENERS
+              value: 'PLAINTEXT://kafka-broker-$(POD_INDEX).kafka-broker.$(NAMESPACE).svc.cluster.local:9092'
+            - name: KAFKA_INTER_BROKER_LISTENER_NAME
+              value: PLAINTEXT
+            - name: KAFKA_CONTROLLER_LISTENER_NAMES
+              value: CONTROLLER
+            - name: KAFKA_CONTROLLER_QUORUM_VOTERS
+              value: "{{ range (until (int .Values.controller.replicas)) }}{{ if ne . 0 }},{{ end }}{{ . }}@kafka-controller-{{.}}.kafka-controller.$(NAMESPACE).svc.cluster.local.:9093{{ end }}"
+            {{- if .Values.jmxExporter.enabled }}
+            - name: KAFKA_JMX_PORT
+              value: "5555"
+            {{- end }}
+            {{- range $key, $value := .Values.configuration }}
+            - name: "KAFKA_{{ replace "." "_" $key | upper }}"
+              value: {{ $value | toString | quote }}
+            {{- end }}
+          ports:
+            - name: tcp
+              containerPort: 9092
+              protocol: TCP
+          {{- with .Values.broker.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.containerSecurityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - mountPath: /tmp/
+              name: tmp
+            - mountPath: /opt/kafka/config/
+              name: config
+            - mountPath: /opt/kafka/logs/
+              name: logs
+            - mountPath: /var/lib/kafka/data/
+              name: data
+        {{- if .Values.jmxExporter.enabled }}
+        - name: jmx-exporter
+          image: "{{ .Values.jmxExporter.image.registry }}/{{ .Values.jmxExporter.image.repository }}:{{ .Values.jmxExporter.image.tag }}"
+          command:
+            - java
+          args:
+            - "-XX:MaxRAMPercentage=100"
+            - "-XshowSettings:vm"
+            - "-jar"
+            - jmx_prometheus_standalone.jar
+            - "5556"
+            - /etc/jmx-kafka/jmx-kafka-prometheus.yml
+          ports:
+            - name: metrics
+              containerPort: 5556
+              protocol: TCP
+
+          {{- with .Values.jmxExporter.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          livenessProbe:
+            tcpSocket:
+              port: metrics
+            initialDelaySeconds: 60
+            timeoutSeconds: 10
+            periodSeconds: 10
+            successThreshold: 1
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /
+              port: metrics
+              scheme: HTTP
+            initialDelaySeconds: 30
+            timeoutSeconds: 10
+            periodSeconds: 10
+            successThreshold: 1
+            failureThreshold: 3
+          {{- with .Values.containerSecurityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: jmx-config
+              mountPath: /etc/jmx-kafka
+        {{- end }}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 1
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: kafka
+                    app.kubernetes.io/component: broker
+                topologyKey: kubernetes.io/hostname
+      schedulerName: default-scheduler
+      tolerations:
+        - key: stateful
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+        - key: node-role.kubernetes.io/infra
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      volumes:
+        - name: config
+          emptyDir: {}
+        - name: logs
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        {{- if .Values.jmxExporter.enabled }}
+        - name: jmx-config
+          configMap:
+            name: kafka-jmx-config
+            defaultMode: 420
+        {{- end }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        annotations:
+          volumeType: "local"
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 8Gi
+        storageClassName: local-path
