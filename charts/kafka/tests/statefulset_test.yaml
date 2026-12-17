@@ -568,13 +568,19 @@ tests:
       jmxExporter.image.tag: 0.0.0
     asserts:
       - equal:
-          path: spec.template.spec.containers[1].name
+          path: spec.template.spec.initContainers[0].name
           value: jmx-exporter
       - equal:
-          path: spec.template.spec.containers[1].image
+          path: spec.template.spec.initContainers[0].restartPolicy
+          value: Always
+      - lengthEqual:
+          path: spec.template.spec.containers
+          count: 1
+      - equal:
+          path: spec.template.spec.initContainers[0].image
           value: docker.io/bitnami/jmx-exporter:0.0.0
       - equal:
-          path: spec.template.spec.containers[1].args
+          path: spec.template.spec.initContainers[0].args
           value:
             - "5556"
             - /etc/jmx-exporter/config.yaml

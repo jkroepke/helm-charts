@@ -37,23 +37,26 @@ tests:
       image.repository: apache/kafka-native
     asserts:
       - equal:
-          path: spec.template.spec.containers[1].name
+          path: spec.template.spec.initContainers[0].name
           value: tls-reloader
       - equal:
-          path: spec.template.spec.containers[1].image
+          path: spec.template.spec.initContainers[0].restartPolicy
+          value: Always
+      - equal:
+          path: spec.template.spec.initContainers[0].image
           value: docker.io/apache/kafka:4.4.0
       - contains:
-          path: spec.template.spec.containers[1].env
+          path: spec.template.spec.initContainers[0].env
           content:
             name: LISTENERS
             value: CLIENT,INTERNAL
       - contains:
-          path: spec.template.spec.containers[1].env
+          path: spec.template.spec.initContainers[0].env
           content:
             name: BOOTSTRAP
             value: $(POD_NAME).RELEASE-NAME-kafka-broker-headless.NAMESPACE.svc.cluster.local:9094
       - contains:
-          path: spec.template.spec.containers[1].env
+          path: spec.template.spec.initContainers[0].env
           content:
             name: NODE_ID
             value: 100$(POD_INDEX)
@@ -65,12 +68,12 @@ tests:
       tls.reloader.enabled: true
     asserts:
       - contains:
-          path: spec.template.spec.containers[1].env
+          path: spec.template.spec.initContainers[0].env
           content:
             name: ROLE
             value: controller
       - contains:
-          path: spec.template.spec.containers[1].env
+          path: spec.template.spec.initContainers[0].env
           content:
             name: LISTENERS
             value: CONTROLLER

@@ -564,8 +564,9 @@ statefulSetRecreateJob:
     # -- Image pull policy
     pullPolicy: IfNotPresent
 
-# -- Prometheus JMX exporter as a sidecar of every controller and broker (standalone mode). Kafka exposes JMX on
-# 127.0.0.1 only. Needs the JVM image, `apache/kafka-native` has no JMX.
+# -- Prometheus JMX exporter as a native sidecar (initContainer with `restartPolicy: Always`) of every controller and
+# broker, standalone mode. It starts before and stops after Kafka. Kafka exposes JMX on
+# 127.0.0.1 only. Needs the JVM image, the JMX server of `apache/kafka-native` exposes no MBeans.
 jmxExporter:
   # -- Enable the JMX exporter sidecar
   enabled: false

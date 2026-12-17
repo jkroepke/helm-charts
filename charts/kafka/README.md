@@ -150,7 +150,7 @@ only works with `helm upgrade`, not with `helm template` or Argo CD.
 
 ## Requirements
 
-Kubernetes: `>=1.28.0-0`
+Kubernetes: `>=1.29.0-0`
 
 ## Values
 
@@ -273,7 +273,7 @@ Kubernetes: `>=1.28.0-0`
 | image.repository | string | `"apache/kafka"` | The image repository |
 | image.tag | string | `""` | Image tag, defaults to the chart appVersion |
 | imagePullSecrets | list | `[]` | Image pull secrets, e.g. `[{name: registry}]` |
-| jmxExporter | object | `{"config":"","enabled":false,"image":{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"bitnami/jmx-exporter","tag":"1.6.0-debian-12-r0"},"resources":{"limits":{"memory":"192Mi"},"requests":{"cpu":"10m","memory":"192Mi"}}}` | Prometheus JMX exporter as a sidecar of every controller and broker (standalone mode). Kafka exposes JMX on 127.0.0.1 only. Needs the JVM image, `apache/kafka-native` has no JMX. |
+| jmxExporter | object | `{"config":"","enabled":false,"image":{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"bitnami/jmx-exporter","tag":"1.6.0-debian-12-r0"},"resources":{"limits":{"memory":"192Mi"},"requests":{"cpu":"10m","memory":"192Mi"}}}` | Prometheus JMX exporter as a native sidecar (initContainer with `restartPolicy: Always`) of every controller and broker, standalone mode. It starts before and stops after Kafka. Kafka exposes JMX on 127.0.0.1 only. Needs the JVM image, the JMX server of `apache/kafka-native` exposes no MBeans. |
 | jmxExporter.config | string | `""` | JMX exporter configuration without `jmxUrl`, which the chart sets. Defaults to rules for KRaft controllers and brokers in `files/jmx-exporter.yaml`, based on the Strimzi example metrics. |
 | jmxExporter.enabled | bool | `false` | Enable the JMX exporter sidecar |
 | jmxExporter.image | object | `{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"bitnami/jmx-exporter","tag":"1.6.0-debian-12-r0"}` | Image of the standalone JMX exporter. Its entrypoint must start `jmx_prometheus_standalone.jar` and accept `<port> <config file>` as arguments, like the Bitnami image. |
