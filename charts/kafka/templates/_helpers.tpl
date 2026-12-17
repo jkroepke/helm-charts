@@ -86,6 +86,13 @@ app.kubernetes.io/component: {{ .component }}
 {{/*
 Selector labels of a component. Input: (dict "root" $ "component" "broker")
 */}}
+{{/*
+Pod template labels: the component labels without helm.sh/chart, so that a chart upgrade alone does not roll the pods.
+*/}}
+{{- define "kafka.componentPodLabels" -}}
+{{- omit (include "kafka.componentLabels" . | fromYaml) "helm.sh/chart" | toYaml }}
+{{- end }}
+
 {{- define "kafka.componentSelectorLabels" -}}
 {{ include "kafka.selectorLabels" .root }}
 app.kubernetes.io/component: {{ .component }}

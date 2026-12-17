@@ -56,6 +56,10 @@ tests:
       - equal:
           path: spec.endpoints[0].interval
           value: 30s
+      - documentIndex: 1
+        equal:
+          path: spec.selector.matchLabels.headless
+          value: "true"
 
   - it: should render the JMX exporter config with the local JMX URL
     template: jmx-exporter-configmap.yaml

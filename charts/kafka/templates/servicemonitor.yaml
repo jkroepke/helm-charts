@@ -32,6 +32,10 @@ spec:
   selector:
     matchLabels:
       {{- include "kafka.componentSelectorLabels" $ctx | nindent 6 }}
+      {{- if ne $ctx.component "exporter" }}
+      # Only the headless Service has the metrics port, the client Service of the brokers must not match
+      headless: "true"
+      {{- end }}
   endpoints:
     - port: metrics
       path: /metrics

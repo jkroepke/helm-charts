@@ -17,7 +17,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "kafka.componentLabels" $ctx | nindent 8 }}
+        {{- include "kafka.componentPodLabels" $ctx | nindent 8 }}
         {{- with $values.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

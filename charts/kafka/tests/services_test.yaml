@@ -99,3 +99,16 @@ tests:
       - equal:
           path: metadata.name
           value: a-very-long-release-name-that-goes-on-and-controller-headless
+
+  - it: should label only the headless Services for the ServiceMonitor selector
+    set:
+      jmxExporter.enabled: true
+      exporter.enabled: false
+    asserts:
+      - template: broker/service-headless.yaml
+        equal:
+          path: metadata.labels.headless
+          value: "true"
+      - template: broker/service.yaml
+        notExists:
+          path: metadata.labels.headless

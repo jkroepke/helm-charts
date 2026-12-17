@@ -6,6 +6,7 @@ metadata:
   namespace: {{ include "kafka.namespace" . }}
   labels:
     {{- include "kafka.componentLabels" $ctx | nindent 4 }}
+    headless: "true"
 spec:
   type: ClusterIP
   clusterIP: None

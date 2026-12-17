@@ -28,7 +28,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "kafka.componentLabels" $ctx | nindent 8 }}
+        {{- include "kafka.componentPodLabels" $ctx | nindent 8 }}
         {{- with $values.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -71,6 +71,11 @@ spec:
                   fieldPath: metadata.labels['apps.kubernetes.io/pod-index']
             - name: CLUSTER_ID
               value: {{ include "kafka.clusterID" $ | quote }}
+            # Nothing is written to LOG_DIR (log4j2 and GC log go to stdout), but the start scripts create it
+            - name: LOG_DIR
+              value: /tmp
+            - name: KAFKA_GC_LOG_OPTS
+              value: "-Xlog:gc:stdout:time,level,tags"
             {{- with $values.heapOpts }}
             - name: KAFKA_HEAP_OPTS
               value: {{ . | quote }}
@@ -128,8 +133,6 @@ spec:
               mountPath: /tmp
             - name: config
               mountPath: /opt/kafka/config
-            - name: logs
-              mountPath: /opt/kafka/logs
             - name: log4j2
               mountPath: /mnt/shared/config
               readOnly: true
@@ -219,8 +222,6 @@ spec:
         - name: tmp
           emptyDir: {}
         - name: config
-          emptyDir: {}
-        - name: logs
           emptyDir: {}
         - name: log4j2
           configMap:
