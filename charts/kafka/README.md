@@ -36,8 +36,7 @@ The chart runs Kafka in KRaft mode with the official `apache/kafka` image:
 * a client Service `<fullname>:9092` as bootstrap address, and headless Services for the pods,
 * optionally the [Kafka exporter](https://github.com/danielqsj/kafka_exporter) and a JMX exporter sidecar.
 
-The GraalVM image `apache/kafka-native` can be used with `image.repository`. It has no JMX, so it needs
-`jmxExporter.enabled=false`.
+`apache/kafka-native` works too. Its JMX server exposes no Kafka or JVM MBeans, so set `jmxExporter.enabled=false`.
 
 The brokers listen on `CLIENT` (9092) for clients and `INTERNAL` (9094) for replication, the controllers on `CONTROLLER` (9093).
 Kafka configuration goes into `configuration`, `controller.configuration` and `broker.configuration` with the
@@ -198,7 +197,7 @@ Kubernetes: `>=1.28.0-0`
 | extraLabels | object | `{}` | Extra labels added to all resources |
 | extraManifests | list | `[]` | Extra manifests, rendered with `tpl` |
 | fullnameOverride | string | `""` | Override the full name of the resources |
-| image | object | `{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"apache/kafka","tag":""}` | Kafka image. `apache/kafka-native` works too, but needs `jmxExporter.enabled=false`. |
+| image | object | `{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"apache/kafka","tag":""}` | Kafka image. `apache/kafka-native` works too. Its JMX server exposes no Kafka or JVM MBeans, so set `jmxExporter.enabled=false`. |
 | image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
 | image.registry | string | `"docker.io"` | The image registry |
 | image.repository | string | `"apache/kafka"` | The image repository |

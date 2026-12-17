@@ -1,1 +1,260 @@
-{{- include "kafka.statefulset" (dict "root" . "component" "controller") }}
+{{- $values := .Values.controller }}
+{{- $ctx := dict "root" $ "component" "controller" }}
+{{- $name := include "kafka.componentName" $ctx }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  namespace: {{ include "kafka.namespace" $ }}
+  labels:
+    {{- include "kafka.componentLabels" $ctx | nindent 4 }}
+  {{- with $values.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  replicas: {{ $values.replicas }}
+  serviceName: {{ include "kafka.headlessServiceName" $ctx }}
+  podManagementPolicy: Parallel
+  updateStrategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      {{- include "kafka.componentSelectorLabels" $ctx | nindent 6 }}
+  {{- with $values.persistence.retentionPolicy }}
+  persistentVolumeClaimRetentionPolicy:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  template:
+    metadata:
+      labels:
+        {{- include "kafka.componentLabels" $ctx | nindent 8 }}
+        {{- with $values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/log4j2: {{ tpl ($.Files.Get "files/log4j2.yaml") $ | sha256sum }}
+        {{- if $.Values.jmxExporter.enabled }}
+        checksum/jmx-exporter-config: {{ include "kafka.jmxExporterConfig" $ | sha256sum }}
+        {{- end }}
+        {{- with $values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "kafka.serviceAccountName" $ }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: {{ $values.terminationGracePeriodSeconds }}
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      {{- with $.Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: kafka
+          image: {{ include "kafka.image" (dict "image" $.Values.image "defaultTag" $.Chart.AppVersion) | quote }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_INDEX
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['apps.kubernetes.io/pod-index']
+            - name: CLUSTER_ID
+              value: {{ required "clusterID is required, generate one with 'kafka-storage.sh random-uuid'" $.Values.clusterID | quote }}
+            {{- with $values.heapOpts }}
+            - name: KAFKA_HEAP_OPTS
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if $.Values.jmxExporter.enabled }}
+            - name: KAFKA_JMX_PORT
+              value: {{ include "kafka.port.jmx" $ | quote }}
+            - name: KAFKA_JMX_HOSTNAME
+              value: 127.0.0.1
+            - name: KAFKA_JMX_OPTS
+              value: "-Dcom.sun.management.jmxremote=true -Dcom.sun.management.jmxremote.authenticate=false -Dcom.sun.management.jmxremote.ssl=false -Dcom.sun.management.jmxremote.host=127.0.0.1"
+            {{- end }}
+            {{- if $.Values.tls.enabled }}
+            - name: KAFKA_SSL_KEYSTORE_PASSWORD
+              value: {{ $.Values.tls.keystorePassword | quote }}
+            - name: KAFKA_SSL_TRUSTSTORE_PASSWORD
+              value: {{ $.Values.tls.keystorePassword | quote }}
+            {{- end }}
+            {{- range $key, $value := (include "kafka.configuration" $ctx | fromYaml) }}
+            - name: {{ include "kafka.propertyEnvName" $key }}
+              value: {{ include "kafka.propertyValue" $value | quote }}
+            {{- end }}
+            {{- with $.Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+            {{- with $values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: controller
+              containerPort: {{ include "kafka.port.controller" $ }}
+              protocol: TCP
+          {{- with $values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $.Values.containerSecurityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $values.startupProbe }}
+          startupProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $values.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $values.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: config
+              mountPath: /opt/kafka/config
+            - name: logs
+              mountPath: /opt/kafka/logs
+            - name: log4j2
+              mountPath: /mnt/shared/config
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/kafka/data
+            {{- if $.Values.tls.enabled }}
+            - name: tls
+              mountPath: /etc/kafka/tls
+              readOnly: true
+            {{- end }}
+            {{- with $values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+        {{- if $.Values.jmxExporter.enabled }}
+        - name: jmx-exporter
+          image: {{ include "kafka.image" (dict "image" $.Values.jmxExporter.image) | quote }}
+          imagePullPolicy: {{ $.Values.jmxExporter.image.pullPolicy }}
+          args:
+            - {{ include "kafka.port.jmxExporter" $ | quote }}
+            - /etc/jmx-exporter/config.yaml
+          ports:
+            - name: metrics
+              containerPort: {{ include "kafka.port.jmxExporter" $ }}
+              protocol: TCP
+          {{- with $.Values.jmxExporter.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $.Values.containerSecurityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          livenessProbe:
+            tcpSocket:
+              port: metrics
+            periodSeconds: 10
+            timeoutSeconds: 5
+          readinessProbe:
+            tcpSocket:
+              port: metrics
+            periodSeconds: 10
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: jmx-exporter-config
+              mountPath: /etc/jmx-exporter
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+        {{- end }}
+      {{- with $values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if $values.affinity }}
+      affinity:
+        {{- toYaml $values.affinity | nindent 8 }}
+      {{- else if $values.podAntiAffinity }}
+      affinity:
+        podAntiAffinity:
+          {{- if eq $values.podAntiAffinity "hard" }}
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  {{- include "kafka.componentSelectorLabels" $ctx | nindent 18 }}
+          {{- else }}
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    {{- include "kafka.componentSelectorLabels" $ctx | nindent 20 }}
+          {{- end }}
+      {{- end }}
+      {{- with $values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- range . }}
+        - {{ toYaml (mergeOverwrite (dict "labelSelector" (dict "matchLabels" (include "kafka.componentSelectorLabels" $ctx | fromYaml))) .) | nindent 10 | trim }}
+        {{- end }}
+      {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: config
+          emptyDir: {}
+        - name: logs
+          emptyDir: {}
+        - name: log4j2
+          configMap:
+            name: {{ include "kafka.componentName" (dict "root" $ "component" "log4j2") }}
+        {{- if $.Values.tls.enabled }}
+        - name: tls
+          secret:
+            secretName: {{ printf "%s-tls" $name }}
+        {{- end }}
+        {{- if $.Values.jmxExporter.enabled }}
+        - name: jmx-exporter-config
+          configMap:
+            name: {{ include "kafka.componentName" (dict "root" $ "component" "jmx-exporter") }}
+        {{- end }}
+        {{- with $values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+  volumeClaimTemplates:
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: data
+        labels:
+          {{- include "kafka.componentSelectorLabels" $ctx | nindent 10 }}
+        {{- with $values.persistence.annotations }}
+        annotations:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+      spec:
+        accessModes:
+          {{- toYaml $values.persistence.accessModes | nindent 10 }}
+        {{- with $values.persistence.storageClassName }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ $values.persistence.size | quote }}

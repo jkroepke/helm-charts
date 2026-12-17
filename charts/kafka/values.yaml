@@ -22,7 +22,7 @@ clusterDomain: cluster.local
 # the first start, so it must never change for an existing cluster.
 clusterID: ""
 
-# -- Kafka image. `apache/kafka-native` works too, but needs `jmxExporter.enabled=false`.
+# -- Kafka image. `apache/kafka-native` works too. Its JMX server exposes no Kafka or JVM MBeans, so set `jmxExporter.enabled=false`.
 image:
   # -- The image registry
   registry: docker.io
