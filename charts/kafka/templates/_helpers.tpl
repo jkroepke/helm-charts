@@ -136,7 +136,6 @@ Ports
 {{- define "kafka.port.client" -}}9092{{- end }}
 {{- define "kafka.port.controller" -}}9093{{- end }}
 {{- define "kafka.port.internal" -}}9094{{- end }}
-{{- define "kafka.port.jmx" -}}5555{{- end }}
 {{- define "kafka.port.jmxExporter" -}}5556{{- end }}
 {{- define "kafka.port.exporter" -}}9308{{- end }}
 
@@ -232,9 +231,7 @@ Environment variable name of a Kafka property, the inverse of the conversion in 
 JMX exporter configuration
 */}}
 {{- define "kafka.jmxExporterConfig" -}}
-jmxUrl: service:jmx:rmi:///jndi/rmi://127.0.0.1:{{ include "kafka.port.jmx" . }}/jmxrmi
-ssl: false
-{{ if .Values.jmxExporter.config }}
+{{- if .Values.jmxExporter.config }}
 {{- tpl .Values.jmxExporter.config . }}
 {{- else }}
 {{- .Files.Get "files/jmx-exporter.yaml" }}

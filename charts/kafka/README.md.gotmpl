@@ -30,9 +30,10 @@ The chart runs Kafka in KRaft mode with the official `apache/kafka` image:
 * a StatefulSet of controllers (node IDs `0`, `1`, …) forming a static quorum,
 * a StatefulSet of brokers (node IDs `1000`, `1001`, …),
 * a client Service `<fullname>:9092` as bootstrap address, and headless Services for the pods,
-* optionally the [Kafka exporter](https://github.com/danielqsj/kafka_exporter) and a JMX exporter sidecar.
+* optionally the [Kafka exporter](https://github.com/danielqsj/kafka_exporter) and the
+  [JMX exporter](https://github.com/prometheus/jmx_exporter) as Java agent in the Kafka JVM.
 
-`apache/kafka-native` works too. Its JMX server exposes no Kafka or JVM MBeans, so set `jmxExporter.enabled=false`.
+`apache/kafka-native` works too. It can't load the JMX exporter Java agent, so set `jmxExporter.enabled=false`.
 
 The brokers listen on `CLIENT` (9092) for clients and `INTERNAL` (9094) for replication, the controllers on `CONTROLLER` (9093).
 Kafka configuration goes into `configuration`, `controller.configuration` and `broker.configuration` with the
@@ -60,11 +61,19 @@ spec:
     kind: Issuer
 ```
 
-Kafka reads the keystores at startup. Without restarts, the optional `tls.reloader` sidecar watches the mounted
-Secret and, after a renewal, sets the keystore and truststore location of each listener again as dynamic config
-(`kafka-configs.sh --alter`, controllers via `--bootstrap-controller`), which makes Kafka re-read the files. Otherwise
-restart the pods after a renewal, for example with [Reloader](https://github.com/stakater/Reloader) via
-`broker.annotations` and `controller.annotations`.
+Kafka reads the keystores at startup. Restart the pods after a renewal, for example with
+[Reloader](https://github.com/stakater/Reloader) (`reloader.stakater.com/auto: "true"` in `broker.annotations` and
+`controller.annotations`). The default `renewBefore` leaves 15 days for that. Reloading the listener keystores as
+dynamic config is not enough: the listeners serve the new certificate, but the connections a broker opens to the
+controllers keep the old one and fail once it expires (KAFKA-20025, fixed in Kafka 4.5).
+
+## Rolling updates
+
+A StatefulSet restarts the next pod once the previous one is ready. A broker opens its ports before its replicas have
+caught up, so with a TCP check the next broker could go down while partitions are still under-replicated, and
+`acks=all` producers would fail below `min.insync.replicas`. With `jmxExporter.enabled`, the broker startup probe
+waits until the broker is running and its replica fetchers caught up (`broker.startupMaxLag`). Without the JMX exporter
+it falls back to a TCP check of the client port.
 
 ## Topics and ACLs
 

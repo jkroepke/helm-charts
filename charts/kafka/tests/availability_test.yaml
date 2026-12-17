@@ -59,15 +59,3 @@ tests:
               controlledValues: RequestsAndLimits
               maxAllowed:
                 memory: 16Gi
-
-  - it: should leave the JMX exporter sidecar alone
-    template: controller/verticalpodautoscaler.yaml
-    set:
-      controller.verticalPodAutoscaler.enabled: true
-      jmxExporter.enabled: true
-    asserts:
-      - contains:
-          path: spec.resourcePolicy.containerPolicies
-          content:
-            containerName: jmx-exporter
-            mode: "Off"

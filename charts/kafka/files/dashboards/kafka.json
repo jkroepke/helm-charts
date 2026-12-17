@@ -929,7 +929,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (pod) (jvm_memory_used_bytes{area=\"Heap\",namespace=\"$namespace\",service=~\"$kafka-(broker|controller)-headless\"})",
+          "expr": "sum by (pod) (jvm_memory_used_bytes{area=\"heap\",namespace=\"$namespace\",service=~\"$kafka-(broker|controller)-headless\"})",
           "legendFormat": "{{pod}}",
           "refId": "A"
         }
@@ -978,7 +978,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (pod) (rate(jvm_gc_collection_seconds_total{namespace=\"$namespace\",service=~\"$kafka-(broker|controller)-headless\"}[$__rate_interval]))",
+          "expr": "sum by (pod) (rate(jvm_gc_collection_seconds_sum{namespace=\"$namespace\",service=~\"$kafka-(broker|controller)-headless\"}[$__rate_interval]))",
           "legendFormat": "{{pod}}",
           "refId": "A"
         }

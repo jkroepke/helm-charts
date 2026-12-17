@@ -3,7 +3,7 @@
   "type": "object",
   "properties": {
     "acls": {
-      "description": "ACLs added by the provisioning Job when `authorization.enabled`. `name` is the resource name (`*` for all, not used for `cluster`), `patternType` defaults to `literal`, `permission` to `allow` and `host` to `*`. ACLs removed from this",
+      "description": "ACLs added by the provisioning Job when `authorization.enabled`. `name` is the resource name (`*` for all, not used for `cluster`), `patternType` defaults to `literal`, `permission` to `allow` and `host` to `*`. ACLs removed from this list are not deleted, remove them with `kafka-acls.sh --remove`.",
       "type": "array",
       "items": {
         "type": "object",
@@ -255,8 +255,12 @@
             }
           }
         },
+        "startupMaxLag": {
+          "description": "Highest replica fetcher lag in messages at which the startup probe passes, see `startupProbe`",
+          "type": "integer"
+        },
         "startupProbe": {
-          "description": "Startup probe. Log recovery after an unclean shutdown can take long; the liveness probe only starts after this one.",
+          "description": "Startup probe. Log recovery after an unclean shutdown and catching up with the replicas can take long; the liveness probe only starts after this one, and a rolling update only restarts the next broker after it. Without a handler (`exec`, `httpGet`, `tcpSocket` or `grpc`) the chart adds one: with `jmxExporter.enabled` a check of the JMX exporter metrics that passes once the broker is running and its replica fetchers caught up (`kafka.server:type=ReplicaFetcherManager,name=MaxLag` at most `startupMaxLag` messages), otherwise a TCP check of the client port.",
           "type": [
             "object",
             "null"
@@ -264,7 +268,7 @@
           "additionalProperties": true
         },
         "statefulSetRecreateJob": {
-          "description": "Pre-upgrade Job that resizes the volumes when `persistence.size` changes: it patches the PVCs and deletes the Needs a StorageClass with `allowVolumeExpansion` and only works with `helm upgrade`: `helm template` and Argo CD can not look up the current StatefulSet.",
+          "description": "Pre-upgrade Job that resizes the volumes when `persistence.size` changes: it patches the PVCs and deletes the StatefulSet with `--cascade=orphan`, so the upgrade recreates it with the new size while the pods keep running. Needs a StorageClass with `allowVolumeExpansion` and only works with `helm upgrade`: `helm template` and Argo CD can not look up the current StatefulSet.",
           "type": "object",
           "properties": {
             "enabled": {
@@ -347,7 +351,7 @@
       "type": "string"
     },
     "clusterID": {
-      "description": "Kafka cluster ID. Defaults to an ID derived from namespace and fullname. The data directories are formatted with it on the first start, so it must never change for an existing cluster. To set one, generate it with",
+      "description": "Kafka cluster ID. Defaults to an ID derived from namespace and fullname. The data directories are formatted with it on the first start, so it must never change for an existing cluster. To set one, generate it with `docker run --rm apache/kafka /opt/kafka/bin/kafka-storage.sh random-uuid`.",
       "type": [
         "string",
         "null"
@@ -523,7 +527,7 @@
           "additionalProperties": true
         },
         "statefulSetRecreateJob": {
-          "description": "Pre-upgrade Job that resizes the volumes when `persistence.size` changes: it patches the PVCs and deletes the Needs a StorageClass with `allowVolumeExpansion` and only works with `helm upgrade`: `helm template` and Argo CD can not look up the current StatefulSet.",
+          "description": "Pre-upgrade Job that resizes the volumes when `persistence.size` changes: it patches the PVCs and deletes the StatefulSet with `--cascade=orphan`, so the upgrade recreates it with the new size while the pods keep running. Needs a StorageClass with `allowVolumeExpansion` and only works with `helm upgrade`: `helm template` and Argo CD can not look up the current StatefulSet.",
           "type": "object",
           "properties": {
             "enabled": {
@@ -806,46 +810,33 @@
       }
     },
     "jmxExporter": {
-      "description": "Prometheus JMX exporter as a native sidecar (initContainer with `restartPolicy: Always`) of every controller and broker, standalone mode. It starts before and stops after Kafka. Kafka exposes JMX on 127.0.0.1 only. Needs the JVM image, the JMX server of `apache/kafka-native` exposes no MBeans.",
+      "description": "Prometheus JMX exporter (https://github.com/prometheus/jmx_exporter) as Java agent in the Kafka JVM of every controller and broker, metrics on port 5556. An init container downloads the agent jar and checks its SHA-256. Kafka opens no remote JMX port. Needs the JVM image, `apache/kafka-native` can't load Java agents. With the exporter, the broker `startupProbe` waits until the broker caught up with its replicas, see `broker.startupProbe`.",
       "type": "object",
       "properties": {
-        "config": {
-          "description": "JMX exporter configuration without `jmxUrl`, which the chart sets. Defaults to rules for KRaft controllers and brokers in `files/jmx-exporter.yaml`, based on the Strimzi example metrics.",
-          "type": "string"
-        },
-        "enabled": {
-          "description": "Enable the JMX exporter sidecar",
-          "type": "boolean"
-        },
-        "image": {
-          "description": "Image of the standalone JMX exporter. Its entrypoint must start `jmx_prometheus_standalone.jar` and accept `\u003cport\u003e \u003cconfig file\u003e` as arguments, like the Bitnami image.",
+        "agent": {
+          "description": "Java agent jar",
           "type": "object",
           "properties": {
-            "pullPolicy": {
-              "description": "Image pull policy",
-              "type": "string",
-              "enum": [
-                "Always",
-                "IfNotPresent",
-                "Never"
-              ]
-            },
-            "registry": {
-              "description": "The image registry",
+            "sha256": {
+              "description": "SHA-256 of the jar",
               "type": "string"
             },
-            "repository": {
-              "description": "The image repository",
-              "type": "string"
-            },
-            "tag": {
-              "description": "Image tag",
+            "url": {
+              "description": "Download URL of `jmx_prometheus_javaagent.jar`, e.g. a mirror in air-gapped clusters",
               "type": "string"
             }
           }
         },
+        "config": {
+          "description": "JMX exporter configuration. Defaults to rules for KRaft controllers and brokers in `files/jmx-exporter.yaml`, based on the Strimzi example metrics. The agent adds the JVM metrics itself.",
+          "type": "string"
+        },
+        "enabled": {
+          "description": "Enable the JMX exporter",
+          "type": "boolean"
+        },
         "resources": {
-          "description": "Resource requests and limits",
+          "description": "Resource requests and limits of the init container that downloads the agent. The agent itself runs in the Kafka JVM and needs no extra resources.",
           "type": "object",
           "additionalProperties": true
         }
@@ -1249,25 +1240,6 @@
             }
           },
           "additionalProperties": false
-        },
-        "reloader": {
-          "description": "Optional sidecar that reloads renewed certificates without a restart: when the mounted Secret changes, it sets the keystore and truststore location of each listener again as dynamic config, which makes Kafka re-read the files. It uses `provisioning.image` for the Kafka CLI tools.",
-          "type": "object",
-          "properties": {
-            "enabled": {
-              "description": "Enable the sidecar in the controller and broker pods",
-              "type": "boolean"
-            },
-            "interval": {
-              "description": "Seconds between checks of the mounted certificate",
-              "type": "integer"
-            },
-            "resources": {
-              "description": "Resource requests and limits. A reload starts a short-lived JVM.",
-              "type": "object",
-              "additionalProperties": true
-            }
-          }
         },
         "renewBefore": {
           "description": "Renew the certificate this long before it expires",

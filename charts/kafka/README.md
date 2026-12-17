@@ -28,9 +28,10 @@ The chart runs Kafka in KRaft mode with the official `apache/kafka` image:
 * a StatefulSet of controllers (node IDs `0`, `1`, …) forming a static quorum,
 * a StatefulSet of brokers (node IDs `1000`, `1001`, …),
 * a client Service `<fullname>:9092` as bootstrap address, and headless Services for the pods,
-* optionally the [Kafka exporter](https://github.com/danielqsj/kafka_exporter) and a JMX exporter sidecar.
+* optionally the [Kafka exporter](https://github.com/danielqsj/kafka_exporter) and the
+  [JMX exporter](https://github.com/prometheus/jmx_exporter) as Java agent in the Kafka JVM.
 
-`apache/kafka-native` works too. Its JMX server exposes no Kafka or JVM MBeans, so set `jmxExporter.enabled=false`.
+`apache/kafka-native` works too. It can't load the JMX exporter Java agent, so set `jmxExporter.enabled=false`.
 
 The brokers listen on `CLIENT` (9092) for clients and `INTERNAL` (9094) for replication, the controllers on `CONTROLLER` (9093).
 Kafka configuration goes into `configuration`, `controller.configuration` and `broker.configuration` with the
@@ -58,11 +59,19 @@ spec:
     kind: Issuer
 ```
 
-Kafka reads the keystores at startup. Without restarts, the optional `tls.reloader` sidecar watches the mounted
-Secret and, after a renewal, sets the keystore and truststore location of each listener again as dynamic config
-(`kafka-configs.sh --alter`, controllers via `--bootstrap-controller`), which makes Kafka re-read the files. Otherwise
-restart the pods after a renewal, for example with [Reloader](https://github.com/stakater/Reloader) via
-`broker.annotations` and `controller.annotations`.
+Kafka reads the keystores at startup. Restart the pods after a renewal, for example with
+[Reloader](https://github.com/stakater/Reloader) (`reloader.stakater.com/auto: "true"` in `broker.annotations` and
+`controller.annotations`). The default `renewBefore` leaves 15 days for that. Reloading the listener keystores as
+dynamic config is not enough: the listeners serve the new certificate, but the connections a broker opens to the
+controllers keep the old one and fail once it expires (KAFKA-20025, fixed in Kafka 4.5).
+
+## Rolling updates
+
+A StatefulSet restarts the next pod once the previous one is ready. A broker opens its ports before its replicas have
+caught up, so with a TCP check the next broker could go down while partitions are still under-replicated, and
+`acks=all` producers would fail below `min.insync.replicas`. With `jmxExporter.enabled`, the broker startup probe
+waits until the broker is running and its replica fetchers caught up (`broker.startupMaxLag`). Without the JMX exporter
+it falls back to a TCP check of the client port.
 
 ## Topics and ACLs
 
@@ -186,7 +195,8 @@ Kubernetes: `>=1.29.0-0`
 | broker.service | object | `{"annotations":{},"labels":{}}` | Client Service, the bootstrap address for clients (`<fullname>:9092`) |
 | broker.service.annotations | object | `{}` | Service annotations |
 | broker.service.labels | object | `{}` | Service labels |
-| broker.startupProbe | object | `{"failureThreshold":60,"periodSeconds":10,"tcpSocket":{"port":"client"}}` | Startup probe. Log recovery after an unclean shutdown can take long; the liveness probe only starts after this one. |
+| broker.startupMaxLag | int | `0` | Highest replica fetcher lag in messages at which the startup probe passes, see `startupProbe` |
+| broker.startupProbe | object | `{"failureThreshold":360,"periodSeconds":10,"timeoutSeconds":5}` | Startup probe. Log recovery after an unclean shutdown and catching up with the replicas can take long; the liveness probe only starts after this one, and a rolling update only restarts the next broker after it. Without a handler (`exec`, `httpGet`, `tcpSocket` or `grpc`) the chart adds one: with `jmxExporter.enabled` a check of the JMX exporter metrics that passes once the broker is running and its replica fetchers caught up (`kafka.server:type=ReplicaFetcherManager,name=MaxLag` at most `startupMaxLag` messages), otherwise a TCP check of the client port. |
 | broker.statefulSetRecreateJob | object | `{"enabled":false}` | Pre-upgrade Job that resizes the volumes when `persistence.size` changes: it patches the PVCs and deletes the StatefulSet with `--cascade=orphan`, so the upgrade recreates it with the new size while the pods keep running. Needs a StorageClass with `allowVolumeExpansion` and only works with `helm upgrade`: `helm template` and Argo CD can not look up the current StatefulSet. |
 | broker.statefulSetRecreateJob.enabled | bool | `false` | Enable the Job |
 | broker.terminationGracePeriodSeconds | int | `120` | Grace period for the controlled shutdown, which moves partition leadership away before the broker stops |
@@ -273,15 +283,13 @@ Kubernetes: `>=1.29.0-0`
 | image.repository | string | `"apache/kafka"` | The image repository |
 | image.tag | string | `""` | Image tag, defaults to the chart appVersion |
 | imagePullSecrets | list | `[]` | Image pull secrets, e.g. `[{name: registry}]` |
-| jmxExporter | object | `{"config":"","enabled":false,"image":{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"bitnami/jmx-exporter","tag":"1.6.0-debian-12-r0"},"resources":{"limits":{"memory":"192Mi"},"requests":{"cpu":"10m","memory":"192Mi"}}}` | Prometheus JMX exporter as a native sidecar (initContainer with `restartPolicy: Always`) of every controller and broker, standalone mode. It starts before and stops after Kafka. Kafka exposes JMX on 127.0.0.1 only. Needs the JVM image, the JMX server of `apache/kafka-native` exposes no MBeans. |
-| jmxExporter.config | string | `""` | JMX exporter configuration without `jmxUrl`, which the chart sets. Defaults to rules for KRaft controllers and brokers in `files/jmx-exporter.yaml`, based on the Strimzi example metrics. |
-| jmxExporter.enabled | bool | `false` | Enable the JMX exporter sidecar |
-| jmxExporter.image | object | `{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"bitnami/jmx-exporter","tag":"1.6.0-debian-12-r0"}` | Image of the standalone JMX exporter. Its entrypoint must start `jmx_prometheus_standalone.jar` and accept `<port> <config file>` as arguments, like the Bitnami image. |
-| jmxExporter.image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
-| jmxExporter.image.registry | string | `"docker.io"` | The image registry |
-| jmxExporter.image.repository | string | `"bitnami/jmx-exporter"` | The image repository |
-| jmxExporter.image.tag | string | `"1.6.0-debian-12-r0"` | Image tag |
-| jmxExporter.resources | object | `{"limits":{"memory":"192Mi"},"requests":{"cpu":"10m","memory":"192Mi"}}` | Resource requests and limits |
+| jmxExporter | object | `{"agent":{"sha256":"0ad843261c567d1924a017d542e14c40f2afff523d940c25ee000742fde4b3a9","url":"https://github.com/prometheus/jmx_exporter/releases/download/1.7.0/jmx_prometheus_javaagent-1.7.0.jar"},"config":"","enabled":false,"resources":{"limits":{"memory":"32Mi"},"requests":{"cpu":"10m","memory":"32Mi"}}}` | Prometheus JMX exporter (https://github.com/prometheus/jmx_exporter) as Java agent in the Kafka JVM of every controller and broker, metrics on port 5556. An init container downloads the agent jar and checks its SHA-256. Kafka opens no remote JMX port. Needs the JVM image, `apache/kafka-native` can't load Java agents. With the exporter, the broker `startupProbe` waits until the broker caught up with its replicas, see `broker.startupProbe`. |
+| jmxExporter.agent | object | `{"sha256":"0ad843261c567d1924a017d542e14c40f2afff523d940c25ee000742fde4b3a9","url":"https://github.com/prometheus/jmx_exporter/releases/download/1.7.0/jmx_prometheus_javaagent-1.7.0.jar"}` | Java agent jar |
+| jmxExporter.agent.sha256 | string | `"0ad843261c567d1924a017d542e14c40f2afff523d940c25ee000742fde4b3a9"` | SHA-256 of the jar |
+| jmxExporter.agent.url | string | `"https://github.com/prometheus/jmx_exporter/releases/download/1.7.0/jmx_prometheus_javaagent-1.7.0.jar"` | Download URL of `jmx_prometheus_javaagent.jar`, e.g. a mirror in air-gapped clusters |
+| jmxExporter.config | string | `""` | JMX exporter configuration. Defaults to rules for KRaft controllers and brokers in `files/jmx-exporter.yaml`, based on the Strimzi example metrics. The agent adds the JVM metrics itself. |
+| jmxExporter.enabled | bool | `false` | Enable the JMX exporter |
+| jmxExporter.resources | object | `{"limits":{"memory":"32Mi"},"requests":{"cpu":"10m","memory":"32Mi"}}` | Resource requests and limits of the init container that downloads the agent. The agent itself runs in the Kafka JVM and needs no extra resources. |
 | logging | object | `{"level":"INFO","loggers":{}}` | Kafka application logging (log4j2). Everything goes to stdout; the image default would write the controller, state change, log cleaner, request and authorizer logs only to files that are never rotated away. |
 | logging.level | string | `"INFO"` | Root log level |
 | logging.loggers | object | `{}` | Log levels per logger, e.g. `{org.apache.kafka.controller: DEBUG}` |
@@ -336,7 +344,7 @@ Kubernetes: `>=1.29.0-0`
 | statefulSetRecreateJob.image.repository | string | `"kubectl"` | The image repository |
 | statefulSetRecreateJob.image.tag | string | `""` | Image tag, defaults to the Kubernetes version of the cluster |
 | statefulSetRecreateJob.patchPVC | bool | `true` | Patch the PVC storage requests before the StatefulSet is recreated |
-| tls | object | `{"ca":{"duration":"87600h","renewBefore":"720h"},"clientAuth":"required","duration":"2160h","enabled":false,"extraDnsNames":[],"issuerRef":{"group":"cert-manager.io","kind":"Issuer","name":""},"keystorePassword":"changeit","privateKey":{"algorithm":"ECDSA","size":384},"reloader":{"enabled":false,"interval":60,"resources":{"limits":{"memory":"320Mi"},"requests":{"cpu":"5m","memory":"64Mi"}}},"renewBefore":"360h"}` | TLS for all listeners (client, inter-broker and controller), issued by cert-manager v1.17+. Each role gets a certificate with a PKCS#12 keystore and truststore. The keystores are only read at startup, so a renewed certificate needs a rolling restart, e.g. with https://github.com/stakater/Reloader (`reloader.stakater.com/auto` in `broker.annotations` and `controller.annotations`). With `clientAuth: required` clients authenticate with a certificate, and their principal is `User:<CN>` of that certificate. The brokers use `User:<fullname>-broker`, the controllers `User:<fullname>-controller` and the exporter `User:<fullname>-exporter`. |
+| tls | object | `{"ca":{"duration":"87600h","renewBefore":"720h"},"clientAuth":"required","duration":"2160h","enabled":false,"extraDnsNames":[],"issuerRef":{"group":"cert-manager.io","kind":"Issuer","name":""},"keystorePassword":"changeit","privateKey":{"algorithm":"ECDSA","size":384},"renewBefore":"360h"}` | TLS for all listeners (client, inter-broker and controller), issued by cert-manager v1.17+. Each role gets a certificate with a PKCS#12 keystore and truststore. The keystores are only read at startup, so a renewed certificate needs a rolling restart, e.g. with https://github.com/stakater/Reloader (`reloader.stakater.com/auto` in `broker.annotations` and `controller.annotations`). With `clientAuth: required` clients authenticate with a certificate, and their principal is `User:<CN>` of that certificate. The brokers use `User:<fullname>-broker`, the controllers `User:<fullname>-controller` and the exporter `User:<fullname>-exporter`. |
 | tls.ca | object | `{"duration":"87600h","renewBefore":"720h"}` | Root CA created when `issuerRef.name` is empty |
 | tls.ca.duration | string | `"87600h"` | CA certificate duration |
 | tls.ca.renewBefore | string | `"720h"` | Renew the CA certificate this long before it expires |
@@ -352,10 +360,6 @@ Kubernetes: `>=1.29.0-0`
 | tls.privateKey | object | `{"algorithm":"ECDSA","size":384}` | Private key of the issued certificates |
 | tls.privateKey.algorithm | string | `"ECDSA"` | Private key algorithm |
 | tls.privateKey.size | int | `384` | Private key size; for ECDSA 256, 384 or 521 |
-| tls.reloader | object | `{"enabled":false,"interval":60,"resources":{"limits":{"memory":"320Mi"},"requests":{"cpu":"5m","memory":"64Mi"}}}` | Optional sidecar that reloads renewed certificates without a restart: when the mounted Secret changes, it sets the keystore and truststore location of each listener again as dynamic config, which makes Kafka re-read the files. It uses `provisioning.image` for the Kafka CLI tools. |
-| tls.reloader.enabled | bool | `false` | Enable the sidecar in the controller and broker pods |
-| tls.reloader.interval | int | `60` | Seconds between checks of the mounted certificate |
-| tls.reloader.resources | object | `{"limits":{"memory":"320Mi"},"requests":{"cpu":"5m","memory":"64Mi"}}` | Resource requests and limits. A reload starts a short-lived JVM. |
 | tls.renewBefore | string | `"360h"` | Renew the certificate this long before it expires |
 | topics | list | `[]` | Topics created by the provisioning Job. Existing topics are updated: more partitions and the given `config` are applied, fewer partitions or another replication factor only print a warning. Topics removed from this list are not deleted. `partitions` and `replicationFactor` default to the cluster defaults. |
 | users | list | `[]` | Client certificates for applications, issued by the chart CA (needs `tls.enabled`). The principal is `User:<name>`, the Secret `<secretName>` (default `<fullname>-user-<name>`) holds `tls.crt`, `tls.key`, `ca.crt` and the PKCS#12 `keystore.p12`/`truststore.p12` with `tls.keystorePassword`. |
