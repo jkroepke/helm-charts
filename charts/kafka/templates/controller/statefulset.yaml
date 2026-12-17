@@ -71,11 +71,12 @@ spec:
                   fieldPath: metadata.labels['apps.kubernetes.io/pod-index']
             - name: CLUSTER_ID
               value: {{ include "kafka.clusterID" $ | quote }}
-            # Nothing is written to LOG_DIR (log4j2 and GC log go to stdout), but the start scripts create it
+            # The start scripts create LOG_DIR, nothing is written to it: log4j2 goes to stdout and the GC log is
+            # disabled (a non-empty KAFKA_GC_LOG_OPTS skips -loggc), the JVM keeps its default of warnings on stdout
             - name: LOG_DIR
               value: /tmp
             - name: KAFKA_GC_LOG_OPTS
-              value: "-Xlog:gc:stdout:time,level,tags"
+              value: "-Xlog:disable -Xlog:all=warning:stdout"
             {{- with $values.heapOpts }}
             - name: KAFKA_HEAP_OPTS
               value: {{ . | quote }}

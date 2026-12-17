@@ -30,7 +30,7 @@ tests:
           path: spec.template.metadata.labels.team
           value: platform
 
-  - it: should send the GC log to stdout and need no writable log directory
+  - it: should disable the GC log and need no writable log directory
     templates:
       - broker/statefulset.yaml
       - controller/statefulset.yaml
@@ -39,7 +39,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: KAFKA_GC_LOG_OPTS
-            value: -Xlog:gc:stdout:time,level,tags
+            value: -Xlog:disable -Xlog:all=warning:stdout
       - contains:
           path: spec.template.spec.containers[0].env
           content:
