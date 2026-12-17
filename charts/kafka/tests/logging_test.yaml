@@ -3,8 +3,6 @@ suite: logging
 templates:
   - log4j2-configmap.yaml
   - broker/statefulset.yaml
-set:
-  clusterID: MkU3OEVBNTcwNTJENDM2Qk
 tests:
   - it: should log everything to stdout only
     template: log4j2-configmap.yaml

@@ -3,8 +3,6 @@ suite: service account and extra manifests
 templates:
   - serviceaccount.yaml
   - extra-manifests.yaml
-set:
-  clusterID: MkU3OEVBNTcwNTJENDM2Qk
 tests:
   - it: should create a service account without token automount
     template: serviceaccount.yaml

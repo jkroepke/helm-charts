@@ -10,23 +10,17 @@
 
 ## Installing the Chart
 
-The cluster ID is required and must never change. Generate it once:
-
-```console
-docker run --rm apache/kafka:{{ template "chart.appVersion" . }} /opt/kafka/bin/kafka-storage.sh random-uuid
-```
-
 ### OCI Registry
 
 ```console
-helm install kafka oci://ghcr.io/jkroepke/helm-charts/{{ template "chart.name" . }} --set clusterID=<cluster ID>
+helm install kafka oci://ghcr.io/jkroepke/helm-charts/{{ template "chart.name" . }}
 ```
 
 ### HTTP Registry
 
 ```console
 helm repo add jkroepke https://jkroepke.github.io/helm-charts/
-helm install kafka jkroepke/{{ template "chart.name" . }} --set clusterID=<cluster ID>
+helm install kafka jkroepke/{{ template "chart.name" . }}
 ```
 
 ## Architecture

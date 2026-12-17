@@ -3,8 +3,6 @@ suite: monitoring
 templates:
   - servicemonitor.yaml
   - jmx-exporter-configmap.yaml
-set:
-  clusterID: MkU3OEVBNTcwNTJENDM2Qk
 tests:
   - it: should not render ServiceMonitors by default
     template: servicemonitor.yaml

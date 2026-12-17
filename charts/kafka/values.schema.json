@@ -249,7 +249,7 @@
       "type": "string"
     },
     "clusterID": {
-      "description": "Kafka cluster ID (required). Base64 URL encoded UUID with 22 characters, generate one with the first start, so it must never change for an existing cluster.",
+      "description": "Kafka cluster ID. Defaults to an ID derived from namespace and fullname. The data directories are formatted with it on the first start, so it must never change for an existing cluster. To set one, generate it with `docker run --rm apache/kafka /opt/kafka/bin/kafka-storage.sh random-uuid`.",
       "type": [
         "string",
         "null"

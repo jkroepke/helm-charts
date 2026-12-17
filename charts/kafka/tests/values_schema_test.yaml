@@ -2,8 +2,6 @@
 suite: values schema
 templates:
   - broker/statefulset.yaml
-set:
-  clusterID: MkU3OEVBNTcwNTJENDM2Qk
 tests:
   - it: should reject unknown top-level values
     set:

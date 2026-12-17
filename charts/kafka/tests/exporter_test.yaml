@@ -4,7 +4,6 @@ templates:
   - exporter/deployment.yaml
   - exporter/service.yaml
 set:
-  clusterID: MkU3OEVBNTcwNTJENDM2Qk
   exporter.image.tag: 0.0.0
 tests:
   - it: should not render when disabled

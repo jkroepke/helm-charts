@@ -1,4 +1,3 @@
-clusterID: MkU3OEVBNTcwNTJENDM2Qk
 configuration:
   log.retention.hours: 24
 controller:

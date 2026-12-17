@@ -3,7 +3,6 @@ suite: cert-manager certificates
 templates:
   - certificates.yaml
 set:
-  clusterID: MkU3OEVBNTcwNTJENDM2Qk
   tls.enabled: true
 tests:
   - it: should not render without TLS

@@ -70,7 +70,7 @@ spec:
                 fieldRef:
                   fieldPath: metadata.labels['apps.kubernetes.io/pod-index']
             - name: CLUSTER_ID
-              value: {{ required "clusterID is required, generate one with 'kafka-storage.sh random-uuid'" $.Values.clusterID | quote }}
+              value: {{ include "kafka.clusterID" $ | quote }}
             {{- with $values.heapOpts }}
             - name: KAFKA_HEAP_OPTS
               value: {{ . | quote }}

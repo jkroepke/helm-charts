@@ -8,23 +8,17 @@ Apache Kafka in KRaft mode with dedicated controller and broker StatefulSets
 
 ## Installing the Chart
 
-The cluster ID is required and must never change. Generate it once:
-
-```console
-docker run --rm apache/kafka:4.4.0 /opt/kafka/bin/kafka-storage.sh random-uuid
-```
-
 ### OCI Registry
 
 ```console
-helm install kafka oci://ghcr.io/jkroepke/helm-charts/kafka --set clusterID=<cluster ID>
+helm install kafka oci://ghcr.io/jkroepke/helm-charts/kafka
 ```
 
 ### HTTP Registry
 
 ```console
 helm repo add jkroepke https://jkroepke.github.io/helm-charts/
-helm install kafka jkroepke/kafka --set clusterID=<cluster ID>
+helm install kafka jkroepke/kafka
 ```
 
 ## Architecture
@@ -137,7 +131,7 @@ Kubernetes: `>=1.28.0-0`
 | broker.verticalPodAutoscaler.minAllowed | object | `{}` | Lower bound for the recommendation |
 | broker.verticalPodAutoscaler.updateMode | string | `"Off"` | Update mode. `Off` only records recommendations. |
 | clusterDomain | string | `"cluster.local"` | Cluster DNS domain, used for the advertised listeners, the controller quorum and the certificate DNS names |
-| clusterID | string | `""` | Kafka cluster ID (required). Base64 URL encoded UUID with 22 characters, generate one with `docker run --rm apache/kafka /opt/kafka/bin/kafka-storage.sh random-uuid`. The data directories are formatted with it on the first start, so it must never change for an existing cluster. |
+| clusterID | string | `""` | Kafka cluster ID. Defaults to an ID derived from namespace and fullname. The data directories are formatted with it on the first start, so it must never change for an existing cluster. To set one, generate it with `docker run --rm apache/kafka /opt/kafka/bin/kafka-storage.sh random-uuid`. |
 | configuration | object | `{}` | Kafka configuration shared by controllers and brokers, rendered as `KAFKA_*` environment variables that the image writes to `server.properties`. Keys are Kafka property names. They take precedence over the chart defaults (listeners, node ID, `log.dirs`, and replication factors derived from `broker.replicas`). See https://kafka.apache.org/documentation/#configuration |
 | containerSecurityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"privileged":false,"readOnlyRootFilesystem":true}` | Container security context for all containers |
 | controller.affinity | object | `{}` | Affinity, replaces the `podAntiAffinity` preset |

@@ -5,16 +5,32 @@ templates:
   - controller/statefulset.yaml
 chart:
   appVersion: 0.0.0
-set:
-  clusterID: MkU3OEVBNTcwNTJENDM2Qk
 tests:
-  - it: should fail without clusterID
+  - it: should derive a stable cluster ID from namespace and fullname
+    asserts:
+      - template: broker/statefulset.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CLUSTER_ID
+            value: NDA0Njk2YjU5MmRiMzU3ZA
+      - template: controller/statefulset.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CLUSTER_ID
+            value: NDA0Njk2YjU5MmRiMzU3ZA
+
+  - it: should use the configured cluster ID
     template: controller/statefulset.yaml
     set:
-      clusterID: ""
+      clusterID: MkU3OEVBNTcwNTJENDM2Qk
     asserts:
-      - failedTemplate:
-          errorPattern: clusterID is required
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CLUSTER_ID
+            value: MkU3OEVBNTcwNTJENDM2Qk
 
   - it: should name and label the StatefulSets by role
     asserts:

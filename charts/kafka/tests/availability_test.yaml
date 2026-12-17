@@ -5,8 +5,6 @@ templates:
   - controller/poddisruptionbudget.yaml
   - broker/verticalpodautoscaler.yaml
   - controller/verticalpodautoscaler.yaml
-set:
-  clusterID: MkU3OEVBNTcwNTJENDM2Qk
 tests:
   - it: should allow one unavailable pod per role by default
     template: broker/poddisruptionbudget.yaml

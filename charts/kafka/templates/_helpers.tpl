@@ -234,3 +234,15 @@ Kafka property value as string. Helm reads YAML numbers as float64, print whole 
 {{- toString . }}
 {{- end }}
 {{- end }}
+
+{{/*
+Kafka cluster ID: .Values.clusterID, else derived from namespace and fullname, so it is stable across upgrades and
+renders without lookup. Kafka expects 16 bytes encoded as base64url without padding (22 characters).
+*/}}
+{{- define "kafka.clusterID" -}}
+{{- if .Values.clusterID }}
+{{- .Values.clusterID }}
+{{- else }}
+{{- printf "%s/%s" (include "kafka.namespace" .) (include "kafka.fullname" .) | sha256sum | trunc 16 | b64enc | trimSuffix "==" | replace "+" "-" | replace "/" "_" }}
+{{- end }}
+{{- end }}

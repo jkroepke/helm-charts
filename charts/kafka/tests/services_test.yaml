@@ -4,8 +4,6 @@ templates:
   - broker/service.yaml
   - broker/service-headless.yaml
   - controller/service-headless.yaml
-set:
-  clusterID: MkU3OEVBNTcwNTJENDM2Qk
 tests:
   - it: should render the client bootstrap service
     template: broker/service.yaml
