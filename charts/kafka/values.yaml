@@ -1,0 +1,755 @@
+# $schema: ./values.schema.json
+
+# -- Override the chart name
+nameOverride: ""
+
+# -- Override the full name of the resources
+fullnameOverride: ""
+
+# -- Override the namespace of the resources (defaults to the release namespace)
+namespaceOverride: ""
+
+# @schema additionalProperties:{"type":"string"}
+# -- Extra labels added to all resources
+extraLabels: {}
+
+# -- Cluster DNS domain, used for the advertised listeners, the controller quorum and the certificate DNS names
+clusterDomain: cluster.local
+
+# @schema type:[string, null]
+# -- Kafka cluster ID. Defaults to an ID derived from namespace and fullname. The data directories are formatted with it
+# on the first start, so it must never change for an existing cluster. To set one, generate it with
+# `docker run --rm apache/kafka /opt/kafka/bin/kafka-storage.sh random-uuid`.
+clusterID: ""
+
+# -- Kafka image. `apache/kafka-native` works too. Its JMX server exposes no Kafka or JVM MBeans, so set `jmxExporter.enabled=false`.
+image:
+  # -- The image registry
+  registry: docker.io
+  # -- The image repository
+  repository: apache/kafka
+  # -- Image tag, defaults to the chart appVersion
+  tag: ""
+  # @schema enum:[Always, IfNotPresent, Never]
+  # -- Image pull policy
+  pullPolicy: IfNotPresent
+
+# @schema item:object
+# -- Image pull secrets, e.g. `[{name: registry}]`
+imagePullSecrets: []
+
+# -- Service account shared by all pods
+serviceAccount:
+  # -- Create the service account
+  create: true
+  # -- Name of the service account. Defaults to the fullname when `create` is true, else `default`.
+  name: ""
+  # @schema additionalProperties:{"type":"string"}
+  # -- Annotations for the service account
+  annotations: {}
+  # @schema additionalProperties:{"type":"string"}
+  # -- Labels for the service account
+  labels: {}
+
+# @schema type:[object];additionalProperties:{"type":["string","number","boolean"]}
+# -- Kafka configuration shared by controllers and brokers, rendered as `KAFKA_*` environment variables that the image writes
+# to `server.properties`. Keys are Kafka property names. They take precedence over the chart defaults (listeners, node ID,
+# `log.dirs`, and replication factors derived from `broker.replicas`). See https://kafka.apache.org/documentation/#configuration
+configuration: {}
+#  message.max.bytes: 10485760
+#  log.retention.hours: 168
+
+# -- Extra environment variables for the Kafka containers of both roles
+extraEnv: []
+
+# -- Kafka application logging (log4j2). Everything goes to stdout; the image default would write the controller,
+# state change, log cleaner, request and authorizer logs only to files that are never rotated away.
+logging:
+  # @schema enum:[TRACE, DEBUG, INFO, WARN, ERROR, FATAL, "OFF"]
+  # -- Root log level
+  level: INFO
+  # @schema additionalProperties:{"type":"string","enum":["TRACE","DEBUG","INFO","WARN","ERROR","FATAL","OFF"]}
+  # -- Log levels per logger, e.g. `{org.apache.kafka.controller: DEBUG}`
+  loggers: {}
+
+# @schema skipProperties:true;additionalProperties:true
+# -- Pod security context for all pods. The Kafka images run as `appuser` (UID 1000).
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+# @schema skipProperties:true;additionalProperties:true
+# -- Container security context for all containers
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  privileged: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+# -- TLS for all listeners (client, inter-broker and controller), issued by cert-manager v1.17+.
+# Each role gets a certificate with a PKCS#12 keystore and truststore. Brokers reload a renewed certificate with
+# `tls.reloader`. Controllers read it only at startup and need a rolling restart, e.g. with
+# https://github.com/stakater/Reloader (`reloader.stakater.com/auto` in `controller.annotations`).
+# With `clientAuth: required` clients authenticate with a certificate, and their principal is `User:<CN>` of that
+# certificate. The brokers use `User:<fullname>-broker`, the controllers `User:<fullname>-controller` and the exporter
+# `User:<fullname>-exporter`.
+tls:
+  # -- Enable TLS on all listeners
+  enabled: false
+  # @schema enum:[required, requested, none]
+  # -- Client certificate authentication (`ssl.client.auth`) on all listeners
+  clientAuth: required
+  # -- Password of the PKCS#12 keystores. Not a security boundary: the same Secret holds the private key in PEM form.
+  keystorePassword: changeit
+  # @schema item:string
+  # -- Extra DNS names for the broker certificate, e.g. for an external listener
+  extraDnsNames: []
+  # -- Certificate duration
+  duration: 2160h
+  # -- Renew the certificate this long before it expires
+  renewBefore: 360h
+  # @schema additionalProperties:false
+  # -- Private key of the issued certificates
+  privateKey:
+    # @schema enum:[RSA, ECDSA, Ed25519]
+    # -- Private key algorithm
+    algorithm: ECDSA
+    # -- Private key size; for ECDSA 256, 384 or 521
+    size: 384
+  # @schema additionalProperties:false
+  # -- Issuer for all certificates. If `name` is empty, the chart creates a self-signed root CA and a CA Issuer
+  # `<fullname>-ca`, which can also issue client certificates for applications in the same namespace.
+  issuerRef:
+    # -- Name of an existing Issuer or ClusterIssuer
+    name: ""
+    # @schema enum:[Issuer, ClusterIssuer]
+    # -- Kind of the issuer
+    kind: Issuer
+    # -- Group of the issuer
+    group: cert-manager.io
+  # -- Sidecar in the broker pods that reloads a renewed certificate without a restart: when the mounted Secret changes,
+  # it sets the keystore and truststore location of the CLIENT and INTERNAL listeners and of the CONTROLLER client config
+  # again as dynamic config, which makes Kafka re-read the files. The connections to the controllers pick up the new
+  # certificate only with Kafka 4.5+ (KAFKA-20025). Controllers always need a restart after a renewal. Uses
+  # `provisioning.image` for the Kafka CLI tools.
+  reloader:
+    # -- Enable the sidecar in the broker pods
+    enabled: true
+    # -- Seconds between checks of the mounted certificate
+    interval: 60
+    # @schema skipProperties:true;additionalProperties:true
+    # -- Resource requests and limits. A reload starts a short-lived JVM.
+    resources:
+      requests:
+        cpu: 5m
+        memory: 64Mi
+      limits:
+        memory: 320Mi
+  # @schema additionalProperties:false
+  # -- Root CA created when `issuerRef.name` is empty
+  ca:
+    # -- CA certificate duration
+    duration: 87600h
+    # -- Renew the CA certificate this long before it expires
+    renewBefore: 720h
+
+# -- Authorization with the KRaft `StandardAuthorizer` on controllers and brokers. Needs `tls.enabled` and
+# `tls.clientAuth: required`, because the principal comes from the client certificate. Clients without a matching ACL are
+# denied. The brokers, controllers and the provisioning Job (`User:<fullname>-admin`) are super users; the Kafka exporter
+# gets Describe ACLs on the cluster, all topics and all groups.
+authorization:
+  # -- Enable authorization. Clients without ACLs lose access, so add `acls` before enabling it on an existing cluster.
+  enabled: false
+  # @schema item:string;itemPattern:^User:.+$
+  # -- Extra super users, e.g. `["User:ops"]`
+  superUsers: []
+
+# @schema item:object;itemRequired:[name];itemProperties:{"name":{"type":"string","pattern":"^[a-zA-Z0-9._-]{1,249}$"},"partitions":{"type":"integer","minimum":1},"replicationFactor":{"type":"integer","minimum":1},"config":{"type":"object","additionalProperties":{"type":["string","number","boolean"]}}}
+# -- Topics created by the provisioning Job. Existing topics are updated: more partitions and the given `config` are
+# applied, fewer partitions or another replication factor only print a warning. Topics removed from this list are not
+# deleted. `partitions` and `replicationFactor` default to the cluster defaults.
+topics: []
+#  - name: orders
+#    partitions: 6
+#    config:
+#      retention.ms: 604800000
+#      cleanup.policy: compact
+
+# @schema item:object;itemRequired:[principal, resourceType, operations];itemProperties:{"principal":{"type":"string","pattern":"^User:.+$"},"resourceType":{"type":"string","enum":["topic","group","cluster","transactionalId"]},"name":{"type":"string","pattern":"^[a-zA-Z0-9._*-]+$"},"patternType":{"type":"string","enum":["literal","prefixed"]},"operations":{"type":"array","minItems":1,"items":{"type":"string","enum":["All","Read","Write","Create","Delete","Alter","Describe","ClusterAction","DescribeConfigs","AlterConfigs","IdempotentWrite","CreateTokens","DescribeTokens"]}},"permission":{"type":"string","enum":["allow","deny"]},"host":{"type":"string"}}
+# -- ACLs added by the provisioning Job when `authorization.enabled`. `name` is the resource name (`*` for all, not used
+# for `cluster`), `patternType` defaults to `literal`, `permission` to `allow` and `host` to `*`. ACLs removed from this
+# list are not deleted, remove them with `kafka-acls.sh --remove`.
+acls: []
+#  - principal: User:app-a
+#    resourceType: topic
+#    name: orders
+#    operations: [Read, Write, Describe]
+#  - principal: User:app-a
+#    resourceType: group
+#    name: app-a-
+#    patternType: prefixed
+#    operations: [Read]
+
+# @schema item:object;itemRequired:[name];itemProperties:{"name":{"type":"string","pattern":"^[a-zA-Z0-9._-]+$"},"secretName":{"type":"string"}}
+# -- Client certificates for applications, issued by the chart CA (needs `tls.enabled`). The principal is
+# `User:<name>`, the Secret `<secretName>` (default `<fullname>-user-<name>`) holds `tls.crt`, `tls.key`, `ca.crt` and the
+# PKCS#12 `keystore.p12`/`truststore.p12` with `tls.keystorePassword`.
+users: []
+#  - name: app-a
+
+# -- Job that applies `topics` and `acls`. It is a plain Job named after a hash of its content, so Helm, Argo CD and Flux
+# run it again when the content changes. It waits for the brokers and retries. To rerun a failed Job, delete it and
+# upgrade (or sync) again.
+provisioning:
+  # -- Image with the Kafka CLI tools. Defaults to `apache/kafka` with the chart appVersion, also with `apache/kafka-native`.
+  image:
+    # -- The image registry
+    registry: docker.io
+    # -- The image repository
+    repository: apache/kafka
+    # -- Image tag, defaults to the chart appVersion
+    tag: ""
+    # @schema enum:[Always, IfNotPresent, Never]
+    # -- Image pull policy
+    pullPolicy: IfNotPresent
+  # -- Retries of the Job
+  backoffLimit: 6
+  # -- Seconds the Job waits for the brokers before it fails
+  waitTimeoutSeconds: 600
+  # @schema skipProperties:true;additionalProperties:true
+  # -- Resource requests and limits
+  resources:
+    requests:
+      cpu: 100m
+      memory: 384Mi
+    limits:
+      memory: 384Mi
+  # @schema type:[boolean, null]
+  # -- Set to `false` to run the pods in a user namespace (Kubernetes 1.33+, needs runtime and filesystem support), see
+  # https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/. Unset uses the cluster default.
+  hostUsers: ~
+  # @schema additionalProperties:{"type":"string"}
+  # -- Extra pod annotations
+  podAnnotations: {}
+  # @schema additionalProperties:{"type":"string"}
+  # -- Node selector
+  nodeSelector: {}
+  # -- Tolerations
+  tolerations: []
+
+controller:
+  # @schema minimum:1
+  # -- Number of KRaft controllers. Use an odd number; 3 tolerates one and 5 tolerates two failed controllers.
+  # Changing it changes the static quorum and needs a restart of all pods.
+  replicas: 3
+
+  # @schema type:[object];additionalProperties:{"type":["string","number","boolean"]}
+  # -- Kafka configuration for controllers only, merged over `configuration`. Topic creation defaults such as
+  # `num.partitions` and `default.replication.factor` belong here: since Kafka 4.4 brokers warn about them, and 5.0
+  # ignores them on brokers.
+  configuration: {}
+  #  num.partitions: 3
+
+  # -- JVM heap options (`KAFKA_HEAP_OPTS`), relative to the memory limit. Ignored by the native image.
+  heapOpts: -XX:InitialRAMPercentage=75 -XX:MaxRAMPercentage=75
+
+  # -- Extra environment variables for the controller containers
+  extraEnv: []
+
+  # @schema skipProperties:true;additionalProperties:true
+  # -- Resource requests and limits of the Kafka container
+  resources:
+    requests:
+      cpu: 100m
+      memory: 1Gi
+    limits:
+      memory: 1Gi
+
+  # -- Persistent volume for the metadata log
+  persistence:
+    # -- Size of the volume
+    size: 2Gi
+    # @schema type:[string, null]
+    # -- Storage class. Empty uses the cluster default.
+    storageClassName: ""
+    # @schema item:string
+    # -- Access modes
+    accessModes:
+      - ReadWriteOnce
+    # @schema additionalProperties:{"type":"string"}
+    # -- Annotations of the PersistentVolumeClaims
+    annotations: {}
+    # -- `persistentVolumeClaimRetentionPolicy` of the StatefulSet
+    retentionPolicy: {}
+
+  # -- Pre-upgrade Job that resizes the volumes when `persistence.size` changes: it patches the PVCs and deletes the
+  # StatefulSet with `--cascade=orphan`, so the upgrade recreates it with the new size while the pods keep running.
+  # Needs a StorageClass with `allowVolumeExpansion` and only works with `helm upgrade`: `helm template` and Argo CD
+  # can not look up the current StatefulSet.
+  statefulSetRecreateJob:
+    # -- Enable the Job
+    enabled: false
+
+  # @schema additionalProperties:{"type":"string"}
+  # -- Annotations of the StatefulSet
+  annotations: {}
+  # @schema type:[boolean, null]
+  # -- Set to `false` to run the pods in a user namespace (Kubernetes 1.33+, needs runtime and filesystem support), see
+  # https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/. Unset uses the cluster default.
+  hostUsers: ~
+  # @schema additionalProperties:{"type":"string"}
+  # -- Extra pod annotations
+  podAnnotations: {}
+  # @schema additionalProperties:{"type":"string"}
+  # -- Extra pod labels
+  podLabels: {}
+
+  # @schema enum:[soft, hard, ""]
+  # -- Pod anti-affinity preset that spreads the pods over nodes. Ignored if `affinity` is set.
+  podAntiAffinity: soft
+  # @schema skipProperties:true;additionalProperties:true
+  # -- Affinity, replaces the `podAntiAffinity` preset
+  affinity: {}
+  # @schema additionalProperties:{"type":"string"}
+  # -- Node selector
+  nodeSelector: {}
+  # -- Tolerations
+  tolerations: []
+  # -- Topology spread constraints. `labelSelector` defaults to the pods of this role.
+  topologySpreadConstraints: []
+  # -- Priority class name
+  priorityClassName: ""
+  # -- Grace period for a clean shutdown
+  terminationGracePeriodSeconds: 60
+
+  # @schema type:[object, null];skipProperties:true;additionalProperties:true
+  # -- PodDisruptionBudget, set to `null` to disable it
+  podDisruptionBudget:
+    maxUnavailable: 1
+
+  # @schema type:[object, null];skipProperties:true;additionalProperties:true
+  # -- Startup probe. Gives the controller time to replay the metadata log before the liveness probe starts.
+  startupProbe:
+    tcpSocket:
+      port: controller
+    periodSeconds: 10
+    failureThreshold: 30
+  # @schema type:[object, null];skipProperties:true;additionalProperties:true
+  # -- Liveness probe
+  livenessProbe:
+    tcpSocket:
+      port: controller
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # @schema type:[object, null];skipProperties:true;additionalProperties:true
+  # -- Readiness probe
+  readinessProbe:
+    tcpSocket:
+      port: controller
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+  # -- Extra volumes
+  extraVolumes: []
+  # -- Extra volume mounts for the Kafka container
+  extraVolumeMounts: []
+
+  # -- VerticalPodAutoscaler, needs the VPA CRDs. The heap follows the memory limit through `heapOpts`.
+  verticalPodAutoscaler:
+    # -- Create a VerticalPodAutoscaler
+    enabled: false
+    # @schema enum:["Off", Initial, Recreate, InPlaceOrRecreate]
+    # -- Update mode. `Off` only records recommendations.
+    updateMode: "Off"
+    # @schema item:string
+    # -- Resources to control
+    controlledResources: [cpu, memory]
+    # @schema enum:[RequestsAndLimits, RequestsOnly]
+    # -- Which resource values to control
+    controlledValues: RequestsAndLimits
+    # @schema additionalProperties:{"type":["string","number"]}
+    # -- Lower bound for the recommendation
+    minAllowed: {}
+    # @schema additionalProperties:{"type":["string","number"]}
+    # -- Upper bound for the recommendation
+    maxAllowed: {}
+
+# -- Rack awareness: each broker gets its zone (or region) as `broker.rack`, so replicas of a partition are spread over
+# zones. Uses the `PodTopologyLabels` admission of Kubernetes 1.35+ (beta, on by default), which copies the
+# `topology.kubernetes.io/zone` and `region` labels of the node to the pod, read with the Downward API.
+rackAwareness:
+  # -- Enable rack awareness. Needs Kubernetes 1.35+ and nodes with the topology label.
+  enabled: false
+  # @schema enum:[topology.kubernetes.io/zone, topology.kubernetes.io/region]
+  # -- Node label used as rack
+  topologyKey: topology.kubernetes.io/zone
+  # -- Let consumers that set `client.rack` fetch from a replica in their rack (`RackAwareReplicaSelector`)
+  replicaSelector: true
+
+broker:
+  # @schema minimum:1
+  # -- Number of brokers. Broker node IDs are `100<pod index>` (1000, 1001, …), so they never collide with controller IDs.
+  # Kafka does not move partitions when brokers are added or removed; reassign them with `kafka-reassign-partitions.sh`.
+  replicas: 3
+
+  # @schema type:[object];additionalProperties:{"type":["string","number","boolean"]}
+  # -- Kafka configuration for brokers only, merged over `configuration`
+  configuration: {}
+
+  # -- JVM heap options (`KAFKA_HEAP_OPTS`), relative to the memory limit. Kafka relies on the page cache, so keep the heap
+  # well below the limit. Ignored by the native image.
+  heapOpts: -XX:InitialRAMPercentage=50 -XX:MaxRAMPercentage=50
+
+  # -- Extra environment variables for the broker containers
+  extraEnv: []
+
+  # @schema skipProperties:true;additionalProperties:true
+  # -- Resource requests and limits of the Kafka container
+  resources:
+    requests:
+      cpu: 250m
+      memory: 2Gi
+    limits:
+      memory: 2Gi
+
+  # -- Persistent volume for the log directory
+  persistence:
+    # -- Size of the volume
+    size: 8Gi
+    # @schema type:[string, null]
+    # -- Storage class. Empty uses the cluster default.
+    storageClassName: ""
+    # @schema item:string
+    # -- Access modes
+    accessModes:
+      - ReadWriteOnce
+    # @schema additionalProperties:{"type":"string"}
+    # -- Annotations of the PersistentVolumeClaims
+    annotations: {}
+    # -- `persistentVolumeClaimRetentionPolicy` of the StatefulSet
+    retentionPolicy: {}
+
+  # -- Pre-upgrade Job that resizes the volumes when `persistence.size` changes: it patches the PVCs and deletes the
+  # StatefulSet with `--cascade=orphan`, so the upgrade recreates it with the new size while the pods keep running.
+  # Needs a StorageClass with `allowVolumeExpansion` and only works with `helm upgrade`: `helm template` and Argo CD
+  # can not look up the current StatefulSet.
+  statefulSetRecreateJob:
+    # -- Enable the Job
+    enabled: false
+
+  # -- Client Service, the bootstrap address for clients (`<fullname>:9092`)
+  service:
+    # @schema additionalProperties:{"type":"string"}
+    # -- Service annotations
+    annotations: {}
+    # @schema additionalProperties:{"type":"string"}
+    # -- Service labels
+    labels: {}
+
+  # @schema additionalProperties:{"type":"string"}
+  # -- Annotations of the StatefulSet
+  annotations: {}
+  # @schema type:[boolean, null]
+  # -- Set to `false` to run the pods in a user namespace (Kubernetes 1.33+, needs runtime and filesystem support), see
+  # https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/. Unset uses the cluster default.
+  hostUsers: ~
+  # @schema additionalProperties:{"type":"string"}
+  # -- Extra pod annotations
+  podAnnotations: {}
+  # @schema additionalProperties:{"type":"string"}
+  # -- Extra pod labels
+  podLabels: {}
+
+  # @schema enum:[soft, hard, ""]
+  # -- Pod anti-affinity preset that spreads the pods over nodes. Ignored if `affinity` is set.
+  podAntiAffinity: soft
+  # @schema skipProperties:true;additionalProperties:true
+  # -- Affinity, replaces the `podAntiAffinity` preset
+  affinity: {}
+  # @schema additionalProperties:{"type":"string"}
+  # -- Node selector
+  nodeSelector: {}
+  # -- Tolerations
+  tolerations: []
+  # -- Topology spread constraints. `labelSelector` defaults to the pods of this role.
+  topologySpreadConstraints: []
+  # -- Priority class name
+  priorityClassName: ""
+  # -- Grace period for the controlled shutdown, which moves partition leadership away before the broker stops
+  terminationGracePeriodSeconds: 120
+
+  # @schema type:[object, null];skipProperties:true;additionalProperties:true
+  # -- PodDisruptionBudget, set to `null` to disable it
+  podDisruptionBudget:
+    maxUnavailable: 1
+
+  # @schema type:[object, null];skipProperties:true;additionalProperties:true
+  # -- Startup probe. Log recovery after an unclean shutdown and catching up with the replicas can take long; the
+  # liveness probe only starts after this one, and a rolling update only restarts the next broker after it. Without a
+  # handler (`exec`, `httpGet`, `tcpSocket` or `grpc`) the chart adds one: the catch-up check, see
+  # `startupProbeCatchUp`, otherwise a TCP check of the client port.
+  startupProbe:
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 360
+  # -- Catch-up check of the startup probe. Needs `jmxExporter.enabled`; without the JMX exporter the startup probe
+  # checks the client port.
+  startupProbeCatchUp:
+    # -- Let the startup probe pass only once the broker is running (BrokerState 3) and its replica fetchers caught up
+    # (`kafka.server:type=ReplicaFetcherManager,name=MaxLag`), so a rolling update waits for in-sync replicas
+    enabled: true
+    # -- Highest replica fetcher lag in messages at which the check passes
+    maxLag: 0
+  # @schema type:[object, null];skipProperties:true;additionalProperties:true
+  # -- Liveness probe
+  livenessProbe:
+    tcpSocket:
+      port: internal
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # @schema type:[object, null];skipProperties:true;additionalProperties:true
+  # -- Readiness probe
+  readinessProbe:
+    tcpSocket:
+      port: client
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+  # -- Extra volumes
+  extraVolumes: []
+  # -- Extra volume mounts for the Kafka container
+  extraVolumeMounts: []
+
+  # -- VerticalPodAutoscaler, needs the VPA CRDs. The heap follows the memory limit through `heapOpts`.
+  # There is no HorizontalPodAutoscaler: Kafka does not rebalance partitions onto new brokers, and removing a broker
+  # without reassigning its partitions first loses replicas.
+  verticalPodAutoscaler:
+    # -- Create a VerticalPodAutoscaler
+    enabled: false
+    # @schema enum:["Off", Initial, Recreate, InPlaceOrRecreate]
+    # -- Update mode. `Off` only records recommendations.
+    updateMode: "Off"
+    # @schema item:string
+    # -- Resources to control
+    controlledResources: [cpu, memory]
+    # @schema enum:[RequestsAndLimits, RequestsOnly]
+    # -- Which resource values to control
+    controlledValues: RequestsAndLimits
+    # @schema additionalProperties:{"type":["string","number"]}
+    # -- Lower bound for the recommendation
+    minAllowed: {}
+    # @schema additionalProperties:{"type":["string","number"]}
+    # -- Upper bound for the recommendation
+    maxAllowed: {}
+
+# -- NetworkPolicies (ingress only) for controllers, brokers and the Kafka exporter. The controller port is only open to
+# controllers and brokers, the inter-broker port only to brokers. The client port is open to `clientPeers` plus the
+# Kafka exporter and the provisioning Job, the metrics ports to `metricsPeers`.
+networkPolicy:
+  # -- Create the NetworkPolicies
+  enabled: false
+  # @schema item:object
+  # -- Peers (`from` entries of a NetworkPolicy) allowed to the client port 9092. Empty allows all.
+  clientPeers: []
+  #  - namespaceSelector:
+  #      matchLabels:
+  #        kubernetes.io/metadata.name: my-app
+  # @schema item:object
+  # -- Peers allowed to the metrics ports of the JMX and Kafka exporters. Empty allows all.
+  metricsPeers: []
+  #  - namespaceSelector:
+  #      matchLabels:
+  #        kubernetes.io/metadata.name: monitoring
+
+# -- Settings of the `statefulSetRecreateJob` of the controllers and brokers
+statefulSetRecreateJob:
+  # -- Patch the PVC storage requests before the StatefulSet is recreated
+  patchPVC: true
+  # -- kubectl image
+  image:
+    # -- The image registry
+    registry: registry.k8s.io
+    # -- The image repository
+    repository: kubectl
+    # -- Image tag, defaults to the Kubernetes version of the cluster
+    tag: ""
+    # @schema enum:[Always, IfNotPresent, Never]
+    # -- Image pull policy
+    pullPolicy: IfNotPresent
+
+# -- Prometheus JMX exporter (https://github.com/prometheus/jmx_exporter) as Java agent in the Kafka JVM of every
+# controller and broker, metrics on port 5556. The agent jar comes from an image volume, see `ociMount`. Kafka opens
+# no remote JMX port. Needs the JVM image, `apache/kafka-native` can't load Java agents. With the exporter, the
+# broker `startupProbe` waits until the broker caught up with its replicas, see `broker.startupProbe`.
+jmxExporter:
+  # -- Enable the JMX exporter
+  enabled: false
+  # -- Mount the agent image read-only as image volume (Kubernetes 1.35+, `ImageVolume` feature and a runtime that
+  # supports it). With `false` an init container copies the jar from the image into an emptyDir; that needs `cp` in the
+  # image, which the default image has.
+  ociMount: true
+  # -- Java agent jar. Nothing is downloaded at runtime.
+  agent:
+    # -- OCI image that contains the official `jmx_prometheus_javaagent` jar
+    image:
+      # -- The image registry
+      registry: ghcr.io
+      # -- The image repository
+      repository: jkroepke/helm-charts/jmx-exporter
+      # -- Image tag or digest (`sha256:...`)
+      tag: "1.7.0"
+      # @schema enum:[Always, IfNotPresent, Never]
+      # -- Image pull policy
+      pullPolicy: IfNotPresent
+    # -- Path of the jar inside the image
+    path: /jmx_prometheus_javaagent.jar
+  # @schema skipProperties:true;additionalProperties:true
+  # -- Resource requests and limits of the init container that copies the agent with `ociMount: false`
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      memory: 16Mi
+  # -- JMX exporter configuration. Defaults to rules for KRaft controllers and brokers in `files/jmx-exporter.yaml`,
+  # based on the Strimzi example metrics. The agent adds the JVM metrics itself.
+  config: ""
+
+# -- Kafka exporter (https://github.com/danielqsj/kafka_exporter) for topic, partition and consumer group metrics
+exporter:
+  # -- Deploy the Kafka exporter
+  enabled: true
+  # -- Image configuration
+  image:
+    # -- The image registry
+    registry: docker.io
+    # -- The image repository
+    repository: danielqsj/kafka-exporter
+    # -- Image tag
+    tag: v1.12.0
+    # @schema enum:[Always, IfNotPresent, Never]
+    # -- Image pull policy
+    pullPolicy: IfNotPresent
+  # -- Kafka protocol version used by the exporter (`--kafka.version`). Kafka 4 dropped the protocol versions of Kafka
+  # older than 2.1, which is below the exporter default 2.0.0.
+  kafkaVersion: 4.0.0
+  # @schema additionalProperties:{"type":"string"}
+  # -- Labels added to all metrics (`--kafka.labels`), e.g. `{kafka_cluster: tempo}`
+  labels: {}
+  # @schema item:string
+  # -- Extra arguments, e.g. `--topic.filter=^app-.*`
+  extraArgs: []
+  # @schema skipProperties:true;additionalProperties:true
+  # -- Resource requests and limits
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+  # @schema type:[boolean, null]
+  # -- Set to `false` to run the pods in a user namespace (Kubernetes 1.33+, needs runtime and filesystem support), see
+  # https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/. Unset uses the cluster default.
+  hostUsers: ~
+  # @schema additionalProperties:{"type":"string"}
+  # -- Extra pod annotations
+  podAnnotations: {}
+  # @schema additionalProperties:{"type":"string"}
+  # -- Extra pod labels
+  podLabels: {}
+  # @schema skipProperties:true;additionalProperties:true
+  # -- Affinity
+  affinity: {}
+  # @schema additionalProperties:{"type":"string"}
+  # -- Node selector
+  nodeSelector: {}
+  # -- Tolerations
+  tolerations: []
+  # -- Priority class name
+  priorityClassName: ""
+  # @schema type:[object, null];skipProperties:true;additionalProperties:true
+  # -- Liveness probe
+  livenessProbe:
+    httpGet:
+      path: /healthz
+      port: metrics
+    periodSeconds: 30
+    timeoutSeconds: 10
+  # @schema type:[object, null];skipProperties:true;additionalProperties:true
+  # -- Readiness probe
+  readinessProbe:
+    httpGet:
+      path: /healthz
+      port: metrics
+    periodSeconds: 10
+    timeoutSeconds: 10
+
+# -- ServiceMonitors (Prometheus Operator) for the Kafka exporter and, if enabled, the JMX exporter of each role
+serviceMonitor:
+  # -- Create the ServiceMonitors
+  enabled: false
+  # @schema additionalProperties:{"type":"string"}
+  # -- Extra labels, e.g. to match the `serviceMonitorSelector` of Prometheus
+  labels: {}
+  # @schema additionalProperties:{"type":"string"}
+  # -- Annotations
+  annotations: {}
+  # -- Scrape interval, defaults to the Prometheus interval
+  interval: ""
+  # -- Scrape timeout, defaults to the Prometheus timeout
+  scrapeTimeout: ""
+  # -- Relabelings
+  relabelings: []
+  # -- Metric relabelings
+  metricRelabelings: []
+
+# -- PrometheusRule (Prometheus Operator) with alerts for the controller quorum, offline, under-replicated and under-min-ISR
+# partitions (needs `jmxExporter.enabled`), missing brokers and consumer group lag (needs `exporter.enabled`) and full
+# volumes (needs the kubelet volume metrics).
+prometheusRule:
+  # -- Create the PrometheusRule
+  enabled: false
+  # @schema additionalProperties:{"type":"string"}
+  # -- Extra labels, e.g. to match the `ruleSelector` of Prometheus
+  labels: {}
+  # @schema additionalProperties:{"type":"string"}
+  # -- Annotations
+  annotations: {}
+  # -- Lag of a consumer group per topic that fires `KafkaConsumerGroupLag`
+  consumerGroupLagThreshold: 1000
+  # -- Free space of a broker volume in percent below which `KafkaVolumeFillingUp` fires
+  volumeFreePercentWarning: 15
+  # @schema item:string
+  # -- Alerts to leave out, e.g. `[KafkaConsumerGroupLag]`
+  disabledAlerts: []
+  # @schema item:object
+  # -- Extra rules added to the group
+  extraRules: []
+
+# -- Grafana dashboards as ConfigMaps for the dashboard sidecar of the Grafana chart
+dashboards:
+  # -- Create the dashboard ConfigMaps
+  enabled: false
+  # @schema additionalProperties:{"type":"string"}
+  # -- Labels of the ConfigMaps, matched by the sidecar
+  labels:
+    grafana_dashboard: "1"
+  # @schema additionalProperties:{"type":"string"}
+  # -- Annotations of the ConfigMaps, e.g. `{grafana_folder: Kafka}`
+  annotations: {}
+  # -- Namespace of the ConfigMaps, defaults to the release namespace
+  namespace: ""
+
+# -- Extra manifests, rendered with `tpl`
+extraManifests: []

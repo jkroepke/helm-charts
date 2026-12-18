@@ -1,0 +1,81 @@
+# $schema: https://raw.githubusercontent.com/helm-unittest/helm-unittest/refs/heads/main/schema/helm-testsuite.json
+suite: statefulset recreate job
+templates:
+  - statefulset-recreate-job.yaml
+capabilities:
+  majorVersion: "1"
+  minorVersion: "35"
+tests:
+  - it: should render nothing without an existing StatefulSet
+    set:
+      broker.statefulSetRecreateJob.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: should render nothing when the size did not change
+    set:
+      broker.statefulSetRecreateJob.enabled: true
+      broker.persistence.size: 8Gi
+    kubernetesProvider:
+      scheme:
+        "apps/v1/StatefulSet":
+          gvr: {group: apps, version: v1, resource: statefulsets}
+          namespaced: true
+      objects:
+        - apiVersion: apps/v1
+          kind: StatefulSet
+          metadata: {name: RELEASE-NAME-kafka-broker, namespace: NAMESPACE}
+          spec:
+            volumeClaimTemplates:
+              - metadata: {name: data}
+                spec: {resources: {requests: {storage: 8Gi}}}
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: should patch the PVCs and orphan-delete the StatefulSet when the size changes
+    set:
+      broker.statefulSetRecreateJob.enabled: true
+      broker.persistence.size: 20Gi
+      broker.replicas: 2
+    kubernetesProvider:
+      scheme:
+        "apps/v1/StatefulSet":
+          gvr: {group: apps, version: v1, resource: statefulsets}
+          namespaced: true
+      objects:
+        - apiVersion: apps/v1
+          kind: StatefulSet
+          metadata: {name: RELEASE-NAME-kafka-broker, namespace: NAMESPACE}
+          spec:
+            volumeClaimTemplates:
+              - metadata: {name: data}
+                spec: {resources: {requests: {storage: 8Gi}}}
+    asserts:
+      - hasDocuments:
+          count: 4
+      - documentSelector: {path: kind, value: Job}
+        equal:
+          path: spec.template.spec.initContainers[1].args[3]
+          value: data-RELEASE-NAME-kafka-broker-1
+      - documentSelector: {path: kind, value: Job}
+        equal:
+          path: spec.template.spec.initContainers[0].args[5]
+          value: '--patch={"spec":{"resources":{"requests":{"storage":"20Gi"}}}}'
+      - documentSelector: {path: kind, value: Job}
+        contains:
+          path: spec.template.spec.containers[0].args
+          content: --cascade=orphan
+      - documentSelector: {path: kind, value: Job}
+        equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-upgrade
+      - documentSelector: {path: kind, value: Job}
+        matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^registry.k8s.io/kubectl:v1\.35\.\d+$
+      - documentSelector: {path: kind, value: Role}
+        equal:
+          path: rules[1].resourceNames
+          value: [data-RELEASE-NAME-kafka-broker-0, data-RELEASE-NAME-kafka-broker-1]

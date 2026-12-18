@@ -1,0 +1,15 @@
+{{- if .Values.jmxExporter.enabled }}
+{{- if and .Values.jmxExporter.ociMount (not (semverCompare ">=1.35.0-0" .Capabilities.KubeVersion.Version)) }}
+{{- fail "jmxExporter.ociMount mounts the agent as image volume and needs Kubernetes 1.35+, set it to false to copy the jar with an init container" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kafka.componentName" (dict "root" . "component" "jmx-exporter") }}
+  namespace: {{ include "kafka.namespace" . }}
+  labels:
+    {{- include "kafka.componentLabels" (dict "root" . "component" "jmx-exporter") | nindent 4 }}
+data:
+  config.yaml: |
+    {{- include "kafka.jmxExporterConfig" . | nindent 4 }}
+{{- end }}
