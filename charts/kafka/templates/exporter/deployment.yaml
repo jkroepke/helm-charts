@@ -36,6 +36,9 @@ spec:
       {{- with $values.priorityClassName }}
       priorityClassName: {{ . }}
       {{- end }}
+      {{- if kindIs "bool" $values.hostUsers }}
+      hostUsers: {{ $values.hostUsers }}
+      {{- end }}
       {{- with .Values.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}

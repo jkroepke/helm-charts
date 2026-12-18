@@ -30,9 +30,34 @@ The chart runs Kafka in KRaft mode with the official `apache/kafka` image:
 * a StatefulSet of controllers (node IDs `0`, `1`, …) forming a static quorum,
 * a StatefulSet of brokers (node IDs `1000`, `1001`, …),
 * a client Service `<fullname>:9092` as bootstrap address, and headless Services for the pods,
-* optionally the [Kafka exporter](https://github.com/danielqsj/kafka_exporter) and a JMX exporter sidecar.
+* optionally the [Kafka exporter](https://github.com/danielqsj/kafka_exporter) and the
+  [JMX exporter](https://github.com/prometheus/jmx_exporter) as Java agent in the Kafka JVM.
 
-`apache/kafka-native` works too. Its JMX server exposes no Kafka or JVM MBeans, so set `jmxExporter.enabled=false`.
+The JMX exporter agent is mounted read-only from the image `ghcr.io/jkroepke/helm-charts/jmx-exporter`
+as [image volume](https://kubernetes.io/docs/tasks/configure-pod-container/image-volumes/), so it needs Kubernetes 1.35+
+and a container runtime that supports image volumes (containerd 2.1+, CRI-O 1.31+). The image contains only the
+official jar and is built from `images/jmx-exporter` in this repository. Nothing is downloaded at runtime;
+mirror the image like any other image with `jmxExporter.agent.image`.
+Without image volumes, set `jmxExporter.ociMount=false`: an init container then copies the jar from the same image
+into an emptyDir (the default image has a static `cp` for that).
+
+The [Docker Hardened Image](https://hub.docker.com/hardened-images/catalog/dhi/jmx-exporter) works too, but `dhi.io`
+needs a Docker account and an image pull secret, and it has no `cp`, so only with `ociMount: true`:
+
+```yaml
+imagePullSecrets:
+  - name: dhi-io
+jmxExporter:
+  enabled: true
+  agent:
+    image:
+      registry: dhi.io
+      repository: jmx-exporter
+      tag: "1.5.0"
+    path: /opt/jmx-exporter/jmx_prometheus_javaagent.jar
+```
+
+`apache/kafka-native` works too. It can't load the JMX exporter Java agent, so set `jmxExporter.enabled=false`.
 
 The brokers listen on `CLIENT` (9092) for clients and `INTERNAL` (9094) for replication, the controllers on `CONTROLLER` (9093).
 Kafka configuration goes into `configuration`, `controller.configuration` and `broker.configuration` with the
@@ -60,8 +85,20 @@ spec:
     kind: Issuer
 ```
 
-Kafka reads the keystores only at startup. Restart the pods after a renewal, for example with
-[Reloader](https://github.com/stakater/Reloader) via `broker.annotations` and `controller.annotations`.
+Brokers reload a renewed certificate without a restart: the `tls.reloader` sidecar watches the mounted Secret and sets
+the keystore and truststore location of the CLIENT and INTERNAL listeners and of the CONTROLLER client config again as
+dynamic config, which makes Kafka re-read the files. Kafka before 4.5 keeps the old certificate for the broker's
+connections to the controllers (KAFKA-20025), so with 4.4 restart the brokers within `renewBefore` as well.
+Controllers only read their keystore at startup (KAFKA-20583), so roll them after a renewal, for example with
+[Reloader](https://github.com/stakater/Reloader) (`reloader.stakater.com/auto: "true"` in `controller.annotations`).
+
+## Rolling updates
+
+A StatefulSet restarts the next pod once the previous one is ready. A broker opens its ports before its replicas have
+caught up, so with a TCP check the next broker could go down while partitions are still under-replicated, and
+`acks=all` producers would fail below `min.insync.replicas`. With `jmxExporter.enabled`, the broker startup probe
+waits until the broker is running and its replica fetchers caught up (`broker.startupProbeCatchUp`). Without the JMX
+exporter, or with `broker.startupProbeCatchUp.enabled=false`, it checks the client port.
 
 ## Topics and ACLs
 
@@ -100,11 +137,42 @@ Clients without an ACL are denied, so add the ACLs before enabling authorization
 that are no longer in the values with `kafka-acls.sh --remove`. A failed Job is not retried after `backoffLimit`; delete it
 and upgrade or sync again.
 
+## Rack awareness
+
+`rackAwareness.enabled` sets `broker.rack` of each broker to the zone of its node, so Kafka spreads the replicas of a
+partition over zones. It uses the `PodTopologyLabels` admission of Kubernetes 1.35+ (beta, on by default), which copies
+`topology.kubernetes.io/zone` and `region` from the node to the pod; no init container or RBAC is needed. Consumers that
+set `client.rack` fetch from a replica in their zone (`rackAwareness.replicaSelector`).
+
+## Alerts and dashboards
+
+`prometheusRule.enabled` creates a PrometheusRule with alerts for the controller quorum, offline, under-replicated and
+under-min-ISR partitions, offline log directories (these need `jmxExporter.enabled`), missing brokers and consumer group
+lag (Kafka exporter) and filling volumes (kubelet volume metrics). Single alerts can be left out with
+`prometheusRule.disabledAlerts`. `dashboards.enabled` adds a Grafana dashboard as a ConfigMap with the
+`grafana_dashboard: "1"` label of the Grafana chart's dashboard sidecar.
+
+## Network policies
+
+`networkPolicy.enabled` restricts ingress: the controller port (9093) to controllers and brokers, the inter-broker port
+(9094) to brokers, the client port (9092) to `networkPolicy.clientPeers` (all if empty) plus the Kafka exporter and the
+provisioning Job, and the metrics ports to `networkPolicy.metricsPeers` (all if empty). Egress is not restricted.
+
 ## Scaling
 
 Kafka does not move partitions to new brokers, and a removed broker takes its replicas with it. Reassign partitions with
 `kafka-reassign-partitions.sh` before scaling brokers down. There is no HorizontalPodAutoscaler for this reason;
 `verticalPodAutoscaler` is available for both roles.
+
+### Resizing volumes
+
+`volumeClaimTemplates` of a StatefulSet are immutable. With `controller.statefulSetRecreateJob.enabled` or
+`broker.statefulSetRecreateJob.enabled`, a pre-upgrade Job (like in the Loki chart) patches the PVCs to the new
+`persistence.size` and deletes the StatefulSet with `--cascade=orphan`; the upgrade recreates it, the pods keep running.
+The StorageClass needs `allowVolumeExpansion: true`; otherwise the PVC patch is rejected and the upgrade fails before
+anything is changed. The Job compares against the live StatefulSet with `lookup`, so it only works with `helm upgrade`,
+not with `helm template` or Argo CD. If the pod template was changed outside of Helm (`kubectl rollout restart`, Reloader),
+the recreated StatefulSet rolls the pods once.
 
 {{ template "chart.maintainersSection" . }}
 

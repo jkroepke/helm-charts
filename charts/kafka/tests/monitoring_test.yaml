@@ -61,14 +61,14 @@ tests:
           path: spec.selector.matchLabels.headless
           value: "true"
 
-  - it: should render the JMX exporter config with the local JMX URL
+  - it: should render the JMX exporter config for the Java agent
     template: jmx-exporter-configmap.yaml
     set:
       jmxExporter.enabled: true
     asserts:
-      - matchRegex:
+      - notMatchRegex:
           path: data["config.yaml"]
-          pattern: "^jmxUrl: service:jmx:rmi:///jndi/rmi://127.0.0.1:5555/jmxrmi\nssl: false\n"
+          pattern: "(?m)^(jmxUrl|hostPort):"
       - matchRegex:
           path: data["config.yaml"]
           pattern: kafka_server_raftmetrics_
@@ -85,7 +85,28 @@ tests:
       - equal:
           path: data["config.yaml"]
           value: |
-            jmxUrl: service:jmx:rmi:///jndi/rmi://127.0.0.1:5555/jmxrmi
-            ssl: false
             rules:
               - pattern: ".*"
+
+  - it: should require Kubernetes 1.35 for the agent image volume
+    template: jmx-exporter-configmap.yaml
+    capabilities:
+      majorVersion: 1
+      minorVersion: 34
+    set:
+      jmxExporter.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: jmxExporter.ociMount mounts the agent as image volume and needs Kubernetes 1.35+, set it to false to copy the jar with an init container
+
+  - it: should not require Kubernetes 1.35 when the agent is copied
+    template: jmx-exporter-configmap.yaml
+    capabilities:
+      majorVersion: 1
+      minorVersion: 34
+    set:
+      jmxExporter.enabled: true
+      jmxExporter.ociMount: false
+    asserts:
+      - hasDocuments:
+          count: 1

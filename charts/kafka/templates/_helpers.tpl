@@ -71,8 +71,8 @@ app.kubernetes.io/part-of: kafka
 Selector labels
 */}}
 {{- define "kafka.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "kafka.name" . }}
-app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/name: {{ include "kafka.name" . | quote }}
+app.kubernetes.io/instance: {{ .Release.Name | quote }}
 {{- end }}
 
 {{/*
@@ -136,7 +136,6 @@ Ports
 {{- define "kafka.port.client" -}}9092{{- end }}
 {{- define "kafka.port.controller" -}}9093{{- end }}
 {{- define "kafka.port.internal" -}}9094{{- end }}
-{{- define "kafka.port.jmx" -}}5555{{- end }}
 {{- define "kafka.port.jmxExporter" -}}5556{{- end }}
 {{- define "kafka.port.exporter" -}}9308{{- end }}
 
@@ -197,6 +196,9 @@ Input: (dict "root" $ "component" "broker")
 {{- $host := printf "$(POD_NAME).%s.%s.svc.%s" $headless $ns $root.Values.clusterDomain }}
 {{- $_ := set $config "advertised.listeners" (printf "CLIENT://%s:%s,INTERNAL://%s:%s" $host (include "kafka.port.client" $root) $host (include "kafka.port.internal" $root)) }}
 {{- $_ := set $config "inter.broker.listener.name" "INTERNAL" }}
+{{- if and $root.Values.rackAwareness.enabled $root.Values.rackAwareness.replicaSelector }}
+{{- $_ := set $config "replica.selector.class" "org.apache.kafka.common.replica.RackAwareReplicaSelector" }}
+{{- end }}
 {{- end }}
 {{- if $root.Values.tls.enabled }}
 {{- $_ := set $config "ssl.keystore.type" "PKCS12" }}
@@ -229,9 +231,7 @@ Environment variable name of a Kafka property, the inverse of the conversion in 
 JMX exporter configuration
 */}}
 {{- define "kafka.jmxExporterConfig" -}}
-jmxUrl: service:jmx:rmi:///jndi/rmi://127.0.0.1:{{ include "kafka.port.jmx" . }}/jmxrmi
-ssl: false
-{{ if .Values.jmxExporter.config }}
+{{- if .Values.jmxExporter.config }}
 {{- tpl .Values.jmxExporter.config . }}
 {{- else }}
 {{- .Files.Get "files/jmx-exporter.yaml" }}
@@ -309,6 +309,9 @@ spec:
   imagePullSecrets:
     {{- toYaml . | nindent 4 }}
   {{- end }}
+  {{- if kindIs "bool" $values.hostUsers }}
+  hostUsers: {{ $values.hostUsers }}
+  {{- end }}
   {{- with .Values.podSecurityContext }}
   securityContext:
     {{- toYaml . | nindent 4 }}
@@ -381,5 +384,16 @@ Input: (dict "items" .Values.acls "allowed" (list ...) "path" "acls")
 {{- fail (printf "%s[%d]: unknown key %q, allowed: %s" $.path $i $key (join ", " $.allowed)) }}
 {{- end }}
 {{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+Path of the JMX exporter agent jar in the Kafka container
+*/}}
+{{- define "kafka.jmxExporterAgentPath" -}}
+{{- if .Values.jmxExporter.ociMount }}
+{{- printf "/opt/jmx-exporter/%s" (trimPrefix "/" .Values.jmxExporter.agent.path) }}
+{{- else -}}
+/opt/jmx-exporter/jmx_prometheus_javaagent.jar
 {{- end }}
 {{- end }}

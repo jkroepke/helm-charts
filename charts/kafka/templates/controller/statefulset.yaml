@@ -52,14 +52,43 @@ spec:
       {{- with $values.priorityClassName }}
       priorityClassName: {{ . }}
       {{- end }}
+      {{- if kindIs "bool" $values.hostUsers }}
+      hostUsers: {{ $values.hostUsers }}
+      {{- end }}
       {{- with $.Values.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if and $.Values.jmxExporter.enabled (not $.Values.jmxExporter.ociMount) }}
+      initContainers:
+        # Copies the agent jar from its image, for clusters without image volumes
+        - name: jmx-exporter-agent
+          image: {{ include "kafka.image" (dict "image" $.Values.jmxExporter.agent.image) | quote }}
+          imagePullPolicy: {{ $.Values.jmxExporter.agent.image.pullPolicy }}
+          command: [/bin/cp, {{ $.Values.jmxExporter.agent.path | quote }}, /opt/jmx-exporter/jmx_prometheus_javaagent.jar]
+          {{- with $.Values.jmxExporter.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $.Values.containerSecurityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: jmx-exporter
+              mountPath: /opt/jmx-exporter
       {{- end }}
       containers:
         - name: kafka
           image: {{ include "kafka.image" (dict "image" $.Values.image "defaultTag" $.Chart.AppVersion) | quote }}
           imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          {{- if $.Values.jmxExporter.enabled }}
+          # The run script exports arguments as environment, so the agent only loads into the Kafka server JVM and not
+          # into CLI tools started with kubectl exec
+          args:
+            - /etc/kafka/docker/run
+            - {{ printf "KAFKA_OPTS=-javaagent:%s=%s:/etc/jmx-exporter/config.yaml" (include "kafka.jmxExporterAgentPath" $) (include "kafka.port.jmxExporter" $) | quote }}
+          {{- end }}
           env:
             - name: POD_NAME
               valueFrom:
@@ -81,14 +110,6 @@ spec:
             - name: KAFKA_HEAP_OPTS
               value: {{ . | quote }}
             {{- end }}
-            {{- if $.Values.jmxExporter.enabled }}
-            - name: KAFKA_JMX_PORT
-              value: {{ include "kafka.port.jmx" $ | quote }}
-            - name: KAFKA_JMX_HOSTNAME
-              value: 127.0.0.1
-            - name: KAFKA_JMX_OPTS
-              value: "-Dcom.sun.management.jmxremote=true -Dcom.sun.management.jmxremote.authenticate=false -Dcom.sun.management.jmxremote.ssl=false -Dcom.sun.management.jmxremote.host=127.0.0.1"
-            {{- end }}
             {{- if $.Values.tls.enabled }}
             - name: KAFKA_SSL_KEYSTORE_PASSWORD
               value: {{ $.Values.tls.keystorePassword | quote }}
@@ -109,6 +130,11 @@ spec:
             - name: controller
               containerPort: {{ include "kafka.port.controller" $ }}
               protocol: TCP
+            {{- if $.Values.jmxExporter.enabled }}
+            - name: metrics
+              containerPort: {{ include "kafka.port.jmxExporter" $ }}
+              protocol: TCP
+            {{- end }}
           {{- with $values.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
@@ -144,45 +170,17 @@ spec:
               mountPath: /etc/kafka/tls
               readOnly: true
             {{- end }}
-            {{- with $values.extraVolumeMounts }}
-            {{- toYaml . | nindent 12 }}
-            {{- end }}
-        {{- if $.Values.jmxExporter.enabled }}
-        - name: jmx-exporter
-          image: {{ include "kafka.image" (dict "image" $.Values.jmxExporter.image) | quote }}
-          imagePullPolicy: {{ $.Values.jmxExporter.image.pullPolicy }}
-          args:
-            - {{ include "kafka.port.jmxExporter" $ | quote }}
-            - /etc/jmx-exporter/config.yaml
-          ports:
-            - name: metrics
-              containerPort: {{ include "kafka.port.jmxExporter" $ }}
-              protocol: TCP
-          {{- with $.Values.jmxExporter.resources }}
-          resources:
-            {{- toYaml . | nindent 12 }}
-          {{- end }}
-          {{- with $.Values.containerSecurityContext }}
-          securityContext:
-            {{- toYaml . | nindent 12 }}
-          {{- end }}
-          livenessProbe:
-            tcpSocket:
-              port: metrics
-            periodSeconds: 10
-            timeoutSeconds: 5
-          readinessProbe:
-            tcpSocket:
-              port: metrics
-            periodSeconds: 10
-            timeoutSeconds: 5
-          volumeMounts:
+            {{- if $.Values.jmxExporter.enabled }}
+            - name: jmx-exporter
+              mountPath: /opt/jmx-exporter
+              readOnly: true
             - name: jmx-exporter-config
               mountPath: /etc/jmx-exporter
               readOnly: true
-            - name: tmp
-              mountPath: /tmp
-        {{- end }}
+            {{- end }}
+            {{- with $values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
       {{- with $values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -233,6 +231,16 @@ spec:
             secretName: {{ printf "%s-tls" $name }}
         {{- end }}
         {{- if $.Values.jmxExporter.enabled }}
+        {{- if $.Values.jmxExporter.ociMount }}
+        # Image volume with the agent jar, nothing is downloaded at runtime
+        - name: jmx-exporter
+          image:
+            reference: {{ include "kafka.image" (dict "image" $.Values.jmxExporter.agent.image) | quote }}
+            pullPolicy: {{ $.Values.jmxExporter.agent.image.pullPolicy }}
+        {{- else }}
+        - name: jmx-exporter
+          emptyDir: {}
+        {{- end }}
         - name: jmx-exporter-config
           configMap:
             name: {{ include "kafka.componentName" (dict "root" $ "component" "jmx-exporter") }}

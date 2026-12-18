@@ -1,31 +1,8 @@
 # Rules for KRaft controllers and brokers, based on the Strimzi example metrics
 # https://github.com/strimzi/strimzi-kafka-operator/blob/main/packaging/examples/metrics/kafka-metrics.yaml
-# (Apache License 2.0), plus JVM metrics. In standalone mode the exporter has no JVM metrics of its own target.
+# (Apache License 2.0). The Java agent adds the JVM metrics (jvm_*) itself.
 lowercaseOutputName: true
 rules:
-# JVM
-- pattern: 'java.lang<type=Memory><(Heap|NonHeap)MemoryUsage>(committed|max|used)'
-  name: jvm_memory_$2_bytes
-  type: GAUGE
-  labels:
-    area: "$1"
-- pattern: 'java.lang<name=([^,]+), type=GarbageCollector><>CollectionCount'
-  name: jvm_gc_collection_count_total
-  type: COUNTER
-  labels:
-    gc: "$1"
-- pattern: 'java.lang<name=([^,]+), type=GarbageCollector><>CollectionTime'
-  name: jvm_gc_collection_seconds_total
-  type: COUNTER
-  valueFactor: 0.001
-  labels:
-    gc: "$1"
-- pattern: 'java.lang<type=Threading><>(ThreadCount|DaemonThreadCount|PeakThreadCount)'
-  name: jvm_threads_$1
-  type: GAUGE
-- pattern: 'java.lang<type=OperatingSystem><>(ProcessCpuLoad|OpenFileDescriptorCount|MaxFileDescriptorCount)'
-  name: jvm_os_$1
-  type: GAUGE
 # Kafka
 # Special cases and very specific rules
 - pattern: kafka.server<type=(.+), name=(.+), clientId=(.+), topic=(.+), partition=(.*)><>Value

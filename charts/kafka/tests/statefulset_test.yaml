@@ -550,42 +550,64 @@ tests:
   - it: should not render JMX settings by default
     template: broker/statefulset.yaml
     asserts:
+      - notExists:
+          path: spec.template.spec.initContainers
+      - notExists:
+          path: spec.template.spec.containers[0].args
+      - notExists:
+          path: spec.template.metadata.annotations["checksum/jmx-exporter-config"]
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value:
+            tcpSocket:
+              port: client
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 360
+
+  - it: should load the JMX exporter as Java agent into the Kafka server only
+    template: controller/statefulset.yaml
+    set:
+      jmxExporter.enabled: true
+      jmxExporter.agent.image.registry: registry.example.com
+      jmxExporter.agent.image.repository: jmx-agent
+      jmxExporter.agent.image.tag: 0.0.0
+      jmxExporter.agent.path: agent/agent.jar
+    asserts:
+      - notExists:
+          path: spec.template.spec.initContainers
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: jmx-exporter
+            image:
+              reference: registry.example.com/jmx-agent:0.0.0
+              pullPolicy: IfNotPresent
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: jmx-exporter
+            mountPath: /opt/jmx-exporter
+            readOnly: true
       - lengthEqual:
           path: spec.template.spec.containers
           count: 1
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - /etc/kafka/docker/run
+            - KAFKA_OPTS=-javaagent:/opt/jmx-exporter/agent/agent.jar=5556:/etc/jmx-exporter/config.yaml
       - notContains:
           path: spec.template.spec.containers[0].env
           any: true
           content:
-            name: KAFKA_JMX_PORT
-      - notExists:
-          path: spec.template.metadata.annotations["checksum/jmx-exporter-config"]
-
-  - it: should add the JMX exporter sidecar with JMX bound to localhost
-    template: controller/statefulset.yaml
-    set:
-      jmxExporter.enabled: true
-      jmxExporter.image.tag: 0.0.0
-    asserts:
-      - equal:
-          path: spec.template.spec.containers[1].name
-          value: jmx-exporter
-      - equal:
-          path: spec.template.spec.containers[1].image
-          value: docker.io/bitnami/jmx-exporter:0.0.0
-      - equal:
-          path: spec.template.spec.containers[1].args
-          value:
-            - "5556"
-            - /etc/jmx-exporter/config.yaml
+            name: KAFKA_OPTS
       - contains:
-          path: spec.template.spec.containers[0].env
+          path: spec.template.spec.containers[0].ports
           content:
-            name: KAFKA_JMX_HOSTNAME
-            value: 127.0.0.1
-      - matchRegex:
-          path: spec.template.spec.containers[0].env[?(@.name == "KAFKA_JMX_OPTS")].value
-          pattern: -Dcom.sun.management.jmxremote.host=127.0.0.1
+            name: metrics
+            containerPort: 5556
+            protocol: TCP
       - exists:
           path: spec.template.metadata.annotations["checksum/jmx-exporter-config"]
       - contains:
@@ -594,3 +616,75 @@ tests:
             name: jmx-exporter-config
             configMap:
               name: RELEASE-NAME-kafka-jmx-exporter
+
+  - it: should wait for the broker to catch up with its replicas in the startup probe
+    template: broker/statefulset.yaml
+    set:
+      jmxExporter.enabled: true
+      broker.startupProbeCatchUp.maxLag: 100
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].startupProbe.exec.command[2]
+          pattern: 'kafka_server_kafkaserver_brokerstate .*replicafetchermanager_maxlag.*s==3 && l!="" && l<=100'
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.failureThreshold
+          value: 360
+
+  - it: should keep a startup probe with its own handler
+    template: broker/statefulset.yaml
+    set:
+      jmxExporter.enabled: true
+      broker.startupProbe:
+        httpGet:
+          path: /ready
+          port: 8080
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value:
+            httpGet:
+              path: /ready
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 360
+
+
+  - it: should copy the agent with an init container when image volumes are not used
+    set:
+      jmxExporter.enabled: true
+      jmxExporter.ociMount: false
+      jmxExporter.agent.image.registry: registry.example.com
+      jmxExporter.agent.image.repository: jmx-agent
+      jmxExporter.agent.image.tag: 0.0.0
+      jmxExporter.agent.path: /agent/agent.jar
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: jmx-exporter-agent
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: registry.example.com/jmx-agent:0.0.0
+      - equal:
+          path: spec.template.spec.initContainers[0].command
+          value: [/bin/cp, /agent/agent.jar, /opt/jmx-exporter/jmx_prometheus_javaagent.jar]
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: jmx-exporter
+            emptyDir: {}
+      - equal:
+          path: spec.template.spec.containers[0].args[1]
+          value: KAFKA_OPTS=-javaagent:/opt/jmx-exporter/jmx_prometheus_javaagent.jar=5556:/etc/jmx-exporter/config.yaml
+
+  - it: should check only the client port with the catch-up check disabled
+    template: broker/statefulset.yaml
+    set:
+      jmxExporter.enabled: true
+      broker.startupProbeCatchUp.enabled: false
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.tcpSocket.port
+          value: client
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe.exec

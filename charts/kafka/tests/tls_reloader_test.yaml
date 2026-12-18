@@ -1,0 +1,77 @@
+# $schema: https://raw.githubusercontent.com/helm-unittest/helm-unittest/refs/heads/main/schema/helm-testsuite.json
+suite: tls reloader
+templates:
+  - broker/statefulset.yaml
+  - controller/statefulset.yaml
+  - tls-reloader-configmap.yaml
+chart:
+  appVersion: 0.0.0
+tests:
+  - it: should not render the reloader without TLS
+    asserts:
+      - template: tls-reloader-configmap.yaml
+        hasDocuments:
+          count: 0
+      - template: broker/statefulset.yaml
+        notExists:
+          path: spec.template.spec.initContainers
+
+  - it: should reload brokers with TLS by default through the internal listener
+    template: broker/statefulset.yaml
+    set:
+      tls.enabled: true
+      image.repository: apache/kafka-native
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: tls-reloader
+      - equal:
+          path: spec.template.spec.initContainers[0].restartPolicy
+          value: Always
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: docker.io/apache/kafka:0.0.0
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: BOOTSTRAP
+            value: $(POD_NAME).RELEASE-NAME-kafka-broker-headless.NAMESPACE.svc.cluster.local:9094
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: NODE_ID
+            value: 100$(POD_INDEX)
+      - exists:
+          path: spec.template.metadata.annotations["checksum/tls-reloader"]
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tls-reloader
+            configMap:
+              name: RELEASE-NAME-kafka-tls-reloader
+
+  - it: should not add the reloader to controllers
+    template: controller/statefulset.yaml
+    set:
+      tls.enabled: true
+    asserts:
+      - notExists:
+          path: spec.template.spec.initContainers
+
+  - it: should reload the client, internal and controller listener configs
+    template: tls-reloader-configmap.yaml
+    set:
+      tls.enabled: true
+    asserts:
+      - matchRegex:
+          path: data["tls-reloader.sh"]
+          pattern: LISTENERS=\(client internal controller\)
+
+  - it: should be possible to disable the reloader
+    template: broker/statefulset.yaml
+    set:
+      tls.enabled: true
+      tls.reloader.enabled: false
+    asserts:
+      - notExists:
+          path: spec.template.spec.initContainers

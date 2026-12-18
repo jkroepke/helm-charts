@@ -5,7 +5,7 @@ type: application
 version: 1.0.0
 # renovate: docker=docker.io/apache/kafka
 appVersion: 4.4.0
-kubeVersion: ">=1.28.0-0"
+kubeVersion: ">=1.29.0-0"
 home: https://kafka.apache.org/
 icon: https://kafka.apache.org/images/apache-kafka.png
 sources:

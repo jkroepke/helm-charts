@@ -3,7 +3,7 @@
   "type": "object",
   "properties": {
     "acls": {
-      "description": "ACLs added by the provisioning Job when `authorization.enabled`. `name` is the resource name (`*` for all, not used for `cluster`), `patternType` defaults to `literal`, `permission` to `allow` and `host` to `*`. ACLs removed from this",
+      "description": "ACLs added by the provisioning Job when `authorization.enabled`. `name` is the resource name (`*` for all, not used for `cluster`), `patternType` defaults to `literal`, `permission` to `allow` and `host` to `*`. ACLs removed from this list are not deleted, remove them with `kafka-acls.sh --remove`.",
       "type": "array",
       "items": {
         "type": "object",
@@ -132,6 +132,13 @@
           "description": "JVM heap options (`KAFKA_HEAP_OPTS`), relative to the memory limit. Kafka relies on the page cache, so keep the heap well below the limit. Ignored by the native image.",
           "type": "string"
         },
+        "hostUsers": {
+          "description": "Set to `false` to run the pods in a user namespace (Kubernetes 1.33+, needs runtime and filesystem support), see https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/. Unset uses the cluster default.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "livenessProbe": {
           "description": "Liveness probe",
           "type": [
@@ -256,12 +263,36 @@
           }
         },
         "startupProbe": {
-          "description": "Startup probe. Log recovery after an unclean shutdown can take long; the liveness probe only starts after this one.",
+          "description": "Startup probe. Log recovery after an unclean shutdown and catching up with the replicas can take long; the liveness probe only starts after this one, and a rolling update only restarts the next broker after it. Without a handler (`exec`, `httpGet`, `tcpSocket` or `grpc`) the chart adds one: the catch-up check, see `startupProbeCatchUp`, otherwise a TCP check of the client port.",
           "type": [
             "object",
             "null"
           ],
           "additionalProperties": true
+        },
+        "startupProbeCatchUp": {
+          "description": "Catch-up check of the startup probe. Needs `jmxExporter.enabled`; without the JMX exporter the startup probe checks the client port.",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "description": "Let the startup probe pass only once the broker is running (BrokerState 3) and its replica fetchers caught up (`kafka.server:type=ReplicaFetcherManager,name=MaxLag`), so a rolling update waits for in-sync replicas",
+              "type": "boolean"
+            },
+            "maxLag": {
+              "description": "Highest replica fetcher lag in messages at which the check passes",
+              "type": "integer"
+            }
+          }
+        },
+        "statefulSetRecreateJob": {
+          "description": "Pre-upgrade Job that resizes the volumes when `persistence.size` changes: it patches the PVCs and deletes the StatefulSet with `--cascade=orphan`, so the upgrade recreates it with the new size while the pods keep running. Needs a StorageClass with `allowVolumeExpansion` and only works with `helm upgrade`: `helm template` and Argo CD can not look up the current StatefulSet.",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "description": "Enable the Job",
+              "type": "boolean"
+            }
+          }
         },
         "terminationGracePeriodSeconds": {
           "description": "Grace period for the controlled shutdown, which moves partition leadership away before the broker stops",
@@ -337,7 +368,7 @@
       "type": "string"
     },
     "clusterID": {
-      "description": "Kafka cluster ID. Defaults to an ID derived from namespace and fullname. The data directories are formatted with it on the first start, so it must never change for an existing cluster. To set one, generate it with",
+      "description": "Kafka cluster ID. Defaults to an ID derived from namespace and fullname. The data directories are formatted with it on the first start, so it must never change for an existing cluster. To set one, generate it with `docker run --rm apache/kafka /opt/kafka/bin/kafka-storage.sh random-uuid`.",
       "type": [
         "string",
         "null"
@@ -400,6 +431,13 @@
         "heapOpts": {
           "description": "JVM heap options (`KAFKA_HEAP_OPTS`), relative to the memory limit. Ignored by the native image.",
           "type": "string"
+        },
+        "hostUsers": {
+          "description": "Set to `false` to run the pods in a user namespace (Kubernetes 1.33+, needs runtime and filesystem support), see https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/. Unset uses the cluster default.",
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "livenessProbe": {
           "description": "Liveness probe",
@@ -512,6 +550,16 @@
           ],
           "additionalProperties": true
         },
+        "statefulSetRecreateJob": {
+          "description": "Pre-upgrade Job that resizes the volumes when `persistence.size` changes: it patches the PVCs and deletes the StatefulSet with `--cascade=orphan`, so the upgrade recreates it with the new size while the pods keep running. Needs a StorageClass with `allowVolumeExpansion` and only works with `helm upgrade`: `helm template` and Argo CD can not look up the current StatefulSet.",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "description": "Enable the Job",
+              "type": "boolean"
+            }
+          }
+        },
         "terminationGracePeriodSeconds": {
           "description": "Grace period for a clean shutdown",
           "type": "integer"
@@ -581,6 +629,39 @@
         }
       }
     },
+    "dashboards": {
+      "description": "Grafana dashboards as ConfigMaps for the dashboard sidecar of the Grafana chart",
+      "type": "object",
+      "properties": {
+        "annotations": {
+          "description": "Annotations of the ConfigMaps, e.g. `{grafana_folder: Kafka}`",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "enabled": {
+          "description": "Create the dashboard ConfigMaps",
+          "type": "boolean"
+        },
+        "labels": {
+          "description": "Labels of the ConfigMaps, matched by the sidecar",
+          "type": "object",
+          "properties": {
+            "grafana_dashboard": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "namespace": {
+          "description": "Namespace of the ConfigMaps, defaults to the release namespace",
+          "type": "string"
+        }
+      }
+    },
     "exporter": {
       "description": "Kafka exporter (https://github.com/danielqsj/kafka_exporter) for topic, partition and consumer group metrics",
       "type": "object",
@@ -600,6 +681,13 @@
           "items": {
             "type": "string"
           }
+        },
+        "hostUsers": {
+          "description": "Set to `false` to run the pods in a user namespace (Kubernetes 1.33+, needs runtime and filesystem support), see https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/. Unset uses the cluster default.",
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "image": {
           "description": "Image configuration",
@@ -753,46 +841,60 @@
       }
     },
     "jmxExporter": {
-      "description": "Prometheus JMX exporter as a sidecar of every controller and broker (standalone mode). Kafka exposes JMX on 127.0.0.1 only. Needs the JVM image, `apache/kafka-native` has no JMX.",
+      "description": "Prometheus JMX exporter (https://github.com/prometheus/jmx_exporter) as Java agent in the Kafka JVM of every controller and broker, metrics on port 5556. The agent jar comes from an image volume, see `ociMount`. Kafka opens no remote JMX port. Needs the JVM image, `apache/kafka-native` can't load Java agents. With the exporter, the broker `startupProbe` waits until the broker caught up with its replicas, see `broker.startupProbe`.",
       "type": "object",
       "properties": {
-        "config": {
-          "description": "JMX exporter configuration without `jmxUrl`, which the chart sets. Defaults to rules for KRaft controllers and brokers in `files/jmx-exporter.yaml`, based on the Strimzi example metrics.",
-          "type": "string"
-        },
-        "enabled": {
-          "description": "Enable the JMX exporter sidecar",
-          "type": "boolean"
-        },
-        "image": {
-          "description": "Image of the standalone JMX exporter. Its entrypoint must start `jmx_prometheus_standalone.jar` and accept `\u003cport\u003e \u003cconfig file\u003e` as arguments, like the Bitnami image.",
+        "agent": {
+          "description": "Java agent jar. Nothing is downloaded at runtime.",
           "type": "object",
           "properties": {
-            "pullPolicy": {
-              "description": "Image pull policy",
-              "type": "string",
-              "enum": [
-                "Always",
-                "IfNotPresent",
-                "Never"
-              ]
+            "image": {
+              "description": "OCI image that contains the official `jmx_prometheus_javaagent` jar",
+              "type": "object",
+              "properties": {
+                "pullPolicy": {
+                  "description": "Image pull policy",
+                  "type": "string",
+                  "enum": [
+                    "Always",
+                    "IfNotPresent",
+                    "Never"
+                  ]
+                },
+                "registry": {
+                  "description": "The image registry",
+                  "type": "string"
+                },
+                "repository": {
+                  "description": "The image repository",
+                  "type": "string"
+                },
+                "tag": {
+                  "description": "Image tag or digest (`sha256:...`)",
+                  "type": "string"
+                }
+              }
             },
-            "registry": {
-              "description": "The image registry",
-              "type": "string"
-            },
-            "repository": {
-              "description": "The image repository",
-              "type": "string"
-            },
-            "tag": {
-              "description": "Image tag",
+            "path": {
+              "description": "Path of the jar inside the image",
               "type": "string"
             }
           }
         },
+        "config": {
+          "description": "JMX exporter configuration. Defaults to rules for KRaft controllers and brokers in `files/jmx-exporter.yaml`, based on the Strimzi example metrics. The agent adds the JVM metrics itself.",
+          "type": "string"
+        },
+        "enabled": {
+          "description": "Enable the JMX exporter",
+          "type": "boolean"
+        },
+        "ociMount": {
+          "description": "Mount the agent image read-only as image volume (Kubernetes 1.35+, `ImageVolume` feature and a runtime that supports it). With `false` an init container copies the jar from the image into an emptyDir; that needs `cp` in the image, which the default image has.",
+          "type": "boolean"
+        },
         "resources": {
-          "description": "Resource requests and limits",
+          "description": "Resource requests and limits of the init container that copies the agent with `ociMount: false`",
           "type": "object",
           "additionalProperties": true
         }
@@ -841,10 +943,80 @@
       "description": "Override the namespace of the resources (defaults to the release namespace)",
       "type": "string"
     },
+    "networkPolicy": {
+      "description": "NetworkPolicies (ingress only) for controllers, brokers and the Kafka exporter. The controller port is only open to controllers and brokers, the inter-broker port only to brokers. The client port is open to `clientPeers` plus the Kafka exporter and the provisioning Job, the metrics ports to `metricsPeers`.",
+      "type": "object",
+      "properties": {
+        "clientPeers": {
+          "description": "Peers (`from` entries of a NetworkPolicy) allowed to the client port 9092. Empty allows all.",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "enabled": {
+          "description": "Create the NetworkPolicies",
+          "type": "boolean"
+        },
+        "metricsPeers": {
+          "description": "Peers allowed to the metrics ports of the JMX and Kafka exporters. Empty allows all.",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
     "podSecurityContext": {
       "description": "Pod security context for all pods. The Kafka images run as `appuser` (UID 1000).",
       "type": "object",
       "additionalProperties": true
+    },
+    "prometheusRule": {
+      "description": "PrometheusRule (Prometheus Operator) with alerts for the controller quorum, offline, under-replicated and under-min-ISR partitions (needs `jmxExporter.enabled`), missing brokers and consumer group lag (needs `exporter.enabled`) and full volumes (needs the kubelet volume metrics).",
+      "type": "object",
+      "properties": {
+        "annotations": {
+          "description": "Annotations",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "consumerGroupLagThreshold": {
+          "description": "Lag of a consumer group per topic that fires `KafkaConsumerGroupLag`",
+          "type": "integer"
+        },
+        "disabledAlerts": {
+          "description": "Alerts to leave out, e.g. `[KafkaConsumerGroupLag]`",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "enabled": {
+          "description": "Create the PrometheusRule",
+          "type": "boolean"
+        },
+        "extraRules": {
+          "description": "Extra rules added to the group",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "labels": {
+          "description": "Extra labels, e.g. to match the `ruleSelector` of Prometheus",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "volumeFreePercentWarning": {
+          "description": "Free space of a broker volume in percent below which `KafkaVolumeFillingUp` fires",
+          "type": "integer"
+        }
+      }
     },
     "provisioning": {
       "description": "Job that applies `topics` and `acls`. It is a plain Job named after a hash of its content, so Helm, Argo CD and Flux run it again when the content changes. It waits for the brokers and retries. To rerun a failed Job, delete it and upgrade (or sync) again.",
@@ -853,6 +1025,13 @@
         "backoffLimit": {
           "description": "Retries of the Job",
           "type": "integer"
+        },
+        "hostUsers": {
+          "description": "Set to `false` to run the pods in a user namespace (Kubernetes 1.33+, needs runtime and filesystem support), see https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/. Unset uses the cluster default.",
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "image": {
           "description": "Image with the Kafka CLI tools. Defaults to `apache/kafka` with the chart appVersion, also with `apache/kafka-native`.",
@@ -907,6 +1086,28 @@
         "waitTimeoutSeconds": {
           "description": "Seconds the Job waits for the brokers before it fails",
           "type": "integer"
+        }
+      }
+    },
+    "rackAwareness": {
+      "description": "Rack awareness: each broker gets its zone (or region) as `broker.rack`, so replicas of a partition are spread over zones. Uses the `PodTopologyLabels` admission of Kubernetes 1.35+ (beta, on by default), which copies the `topology.kubernetes.io/zone` and `region` labels of the node to the pod, read with the Downward API.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "description": "Enable rack awareness. Needs Kubernetes 1.35+ and nodes with the topology label.",
+          "type": "boolean"
+        },
+        "replicaSelector": {
+          "description": "Let consumers that set `client.rack` fetch from a replica in their rack (`RackAwareReplicaSelector`)",
+          "type": "boolean"
+        },
+        "topologyKey": {
+          "description": "Node label used as rack",
+          "type": "string",
+          "enum": [
+            "topology.kubernetes.io/zone",
+            "topology.kubernetes.io/region"
+          ]
         }
       }
     },
@@ -978,8 +1179,45 @@
         }
       }
     },
+    "statefulSetRecreateJob": {
+      "description": "Settings of the `statefulSetRecreateJob` of the controllers and brokers",
+      "type": "object",
+      "properties": {
+        "image": {
+          "description": "kubectl image",
+          "type": "object",
+          "properties": {
+            "pullPolicy": {
+              "description": "Image pull policy",
+              "type": "string",
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            },
+            "registry": {
+              "description": "The image registry",
+              "type": "string"
+            },
+            "repository": {
+              "description": "The image repository",
+              "type": "string"
+            },
+            "tag": {
+              "description": "Image tag, defaults to the Kubernetes version of the cluster",
+              "type": "string"
+            }
+          }
+        },
+        "patchPVC": {
+          "description": "Patch the PVC storage requests before the StatefulSet is recreated",
+          "type": "boolean"
+        }
+      }
+    },
     "tls": {
-      "description": "TLS for all listeners (client, inter-broker and controller), issued by cert-manager v1.17+. Each role gets a certificate with a PKCS#12 keystore and truststore. The keystores are only read at startup, so a renewed certificate needs a rolling restart, e.g. with https://github.com/stakater/Reloader (`reloader.stakater.com/auto` in `broker.annotations` and `controller.annotations`). With `clientAuth: required` clients authenticate with a certificate, and their principal is `User:\u003cCN\u003e` of that certificate. The brokers use `User:\u003cfullname\u003e-broker`, the controllers `User:\u003cfullname\u003e-controller` and the exporter `User:\u003cfullname\u003e-exporter`.",
+      "description": "TLS for all listeners (client, inter-broker and controller), issued by cert-manager v1.17+. Each role gets a certificate with a PKCS#12 keystore and truststore. Brokers reload a renewed certificate with `tls.reloader`. Controllers read it only at startup and need a rolling restart, e.g. with https://github.com/stakater/Reloader (`reloader.stakater.com/auto` in `controller.annotations`). With `clientAuth: required` clients authenticate with a certificate, and their principal is `User:\u003cCN\u003e` of that certificate. The brokers use `User:\u003cfullname\u003e-broker`, the controllers `User:\u003cfullname\u003e-controller` and the exporter `User:\u003cfullname\u003e-exporter`.",
       "type": "object",
       "properties": {
         "ca": {
@@ -1067,6 +1305,25 @@
             }
           },
           "additionalProperties": false
+        },
+        "reloader": {
+          "description": "Sidecar in the broker pods that reloads a renewed certificate without a restart: when the mounted Secret changes, it sets the keystore and truststore location of the CLIENT and INTERNAL listeners and of the CONTROLLER client config again as dynamic config, which makes Kafka re-read the files. The connections to the controllers pick up the new certificate only with Kafka 4.5+ (KAFKA-20025). Controllers always need a restart after a renewal. Uses `provisioning.image` for the Kafka CLI tools.",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "description": "Enable the sidecar in the broker pods",
+              "type": "boolean"
+            },
+            "interval": {
+              "description": "Seconds between checks of the mounted certificate",
+              "type": "integer"
+            },
+            "resources": {
+              "description": "Resource requests and limits. A reload starts a short-lived JVM.",
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
         },
         "renewBefore": {
           "description": "Renew the certificate this long before it expires",
