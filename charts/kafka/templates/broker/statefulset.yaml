@@ -59,37 +59,8 @@ spec:
       securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- if or $.Values.jmxExporter.enabled (and $.Values.tls.enabled $.Values.tls.reloader.enabled) }}
+      {{- if and $.Values.tls.enabled $.Values.tls.reloader.enabled }}
       initContainers:
-        {{- if $.Values.jmxExporter.enabled }}
-        # Downloads the JMX exporter Java agent and checks its SHA-256
-        - name: jmx-exporter-agent
-          image: {{ include "kafka.image" (dict "image" $.Values.image "defaultTag" $.Chart.AppVersion) | quote }}
-          imagePullPolicy: {{ $.Values.image.pullPolicy }}
-          command:
-            - /bin/sh
-            - -ec
-            - |
-              wget -q -O /opt/jmx-exporter/agent.jar.tmp "$AGENT_URL"
-              echo "$AGENT_SHA256  /opt/jmx-exporter/agent.jar.tmp" | sha256sum -c -
-              mv /opt/jmx-exporter/agent.jar.tmp /opt/jmx-exporter/jmx_prometheus_javaagent.jar
-          env:
-            - name: AGENT_URL
-              value: {{ $.Values.jmxExporter.agent.url | quote }}
-            - name: AGENT_SHA256
-              value: {{ $.Values.jmxExporter.agent.sha256 | quote }}
-          {{- with $.Values.jmxExporter.resources }}
-          resources:
-            {{- toYaml . | nindent 12 }}
-          {{- end }}
-          {{- with $.Values.containerSecurityContext }}
-          securityContext:
-            {{- toYaml . | nindent 12 }}
-          {{- end }}
-          volumeMounts:
-            - name: jmx-exporter
-              mountPath: /opt/jmx-exporter
-        {{- end }}
         {{- if and $.Values.tls.enabled $.Values.tls.reloader.enabled }}
         # Native sidecar: reloads a renewed certificate, see tls.reloader
         - name: tls-reloader
@@ -148,7 +119,7 @@ spec:
           # into CLI tools started with kubectl exec
           args:
             - /etc/kafka/docker/run
-            - {{ printf "KAFKA_OPTS=-javaagent:/opt/jmx-exporter/jmx_prometheus_javaagent.jar=%s:/etc/jmx-exporter/config.yaml" (include "kafka.port.jmxExporter" $) | quote }}
+            - {{ printf "KAFKA_OPTS=-javaagent:/opt/jmx-exporter/%s=%s:/etc/jmx-exporter/config.yaml" (trimPrefix "/" $.Values.jmxExporter.agent.path) (include "kafka.port.jmxExporter" $) | quote }}
           {{- end }}
           env:
             - name: POD_NAME
@@ -328,8 +299,11 @@ spec:
             name: {{ include "kafka.componentName" (dict "root" $ "component" "tls-reloader") }}
         {{- end }}
         {{- if $.Values.jmxExporter.enabled }}
+        # Image volume with the agent jar, nothing is downloaded at runtime
         - name: jmx-exporter
-          emptyDir: {}
+          image:
+            reference: {{ include "kafka.image" (dict "image" $.Values.jmxExporter.agent.image) | quote }}
+            pullPolicy: {{ $.Values.jmxExporter.agent.image.pullPolicy }}
         - name: jmx-exporter-config
           configMap:
             name: {{ include "kafka.componentName" (dict "root" $ "component" "jmx-exporter") }}

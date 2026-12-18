@@ -31,6 +31,12 @@ The chart runs Kafka in KRaft mode with the official `apache/kafka` image:
 * optionally the [Kafka exporter](https://github.com/danielqsj/kafka_exporter) and the
   [JMX exporter](https://github.com/prometheus/jmx_exporter) as Java agent in the Kafka JVM.
 
+The JMX exporter agent is mounted read-only from the image `ghcr.io/jkroepke/helm-charts/jmx-prometheus-javaagent`
+as [image volume](https://kubernetes.io/docs/tasks/configure-pod-container/image-volumes/), so it needs Kubernetes 1.35+
+and a container runtime that supports image volumes (containerd 2.1+, CRI-O 1.31+). The image contains only the
+official jar and is built from `images/jmx-prometheus-javaagent` in this repository. Nothing is downloaded at runtime;
+mirror the image like any other image with `jmxExporter.agent.image`.
+
 `apache/kafka-native` works too. It can't load the JMX exporter Java agent, so set `jmxExporter.enabled=false`.
 
 The brokers listen on `CLIENT` (9092) for clients and `INTERNAL` (9094) for replication, the controllers on `CONTROLLER` (9093).
@@ -286,13 +292,16 @@ Kubernetes: `>=1.29.0-0`
 | image.repository | string | `"apache/kafka"` | The image repository |
 | image.tag | string | `""` | Image tag, defaults to the chart appVersion |
 | imagePullSecrets | list | `[]` | Image pull secrets, e.g. `[{name: registry}]` |
-| jmxExporter | object | `{"agent":{"sha256":"0ad843261c567d1924a017d542e14c40f2afff523d940c25ee000742fde4b3a9","url":"https://github.com/prometheus/jmx_exporter/releases/download/1.7.0/jmx_prometheus_javaagent-1.7.0.jar"},"config":"","enabled":false,"resources":{"limits":{"memory":"32Mi"},"requests":{"cpu":"10m","memory":"32Mi"}}}` | Prometheus JMX exporter (https://github.com/prometheus/jmx_exporter) as Java agent in the Kafka JVM of every controller and broker, metrics on port 5556. An init container downloads the agent jar and checks its SHA-256. Kafka opens no remote JMX port. Needs the JVM image, `apache/kafka-native` can't load Java agents. With the exporter, the broker `startupProbe` waits until the broker caught up with its replicas, see `broker.startupProbe`. |
-| jmxExporter.agent | object | `{"sha256":"0ad843261c567d1924a017d542e14c40f2afff523d940c25ee000742fde4b3a9","url":"https://github.com/prometheus/jmx_exporter/releases/download/1.7.0/jmx_prometheus_javaagent-1.7.0.jar"}` | Java agent jar |
-| jmxExporter.agent.sha256 | string | `"0ad843261c567d1924a017d542e14c40f2afff523d940c25ee000742fde4b3a9"` | SHA-256 of the jar |
-| jmxExporter.agent.url | string | `"https://github.com/prometheus/jmx_exporter/releases/download/1.7.0/jmx_prometheus_javaagent-1.7.0.jar"` | Download URL of `jmx_prometheus_javaagent.jar`, e.g. a mirror in air-gapped clusters |
+| jmxExporter | object | `{"agent":{"image":{"pullPolicy":"IfNotPresent","registry":"ghcr.io","repository":"jkroepke/helm-charts/jmx-prometheus-javaagent","tag":"1.7.0"},"path":"/jmx_prometheus_javaagent.jar"},"config":"","enabled":false}` | Prometheus JMX exporter (https://github.com/prometheus/jmx_exporter) as Java agent in the Kafka JVM of every controller and broker, metrics on port 5556. The agent jar comes from an image volume (Kubernetes 1.35+). Kafka opens no remote JMX port. Needs the JVM image, `apache/kafka-native` can't load Java agents. With the exporter, the broker `startupProbe` waits until the broker caught up with its replicas, see `broker.startupProbe`. |
+| jmxExporter.agent | object | `{"image":{"pullPolicy":"IfNotPresent","registry":"ghcr.io","repository":"jkroepke/helm-charts/jmx-prometheus-javaagent","tag":"1.7.0"},"path":"/jmx_prometheus_javaagent.jar"}` | Java agent jar, mounted read-only as image volume (Kubernetes 1.35+, `ImageVolume` feature). Nothing is downloaded at runtime. |
+| jmxExporter.agent.image | object | `{"pullPolicy":"IfNotPresent","registry":"ghcr.io","repository":"jkroepke/helm-charts/jmx-prometheus-javaagent","tag":"1.7.0"}` | OCI image that contains the official `jmx_prometheus_javaagent` jar |
+| jmxExporter.agent.image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
+| jmxExporter.agent.image.registry | string | `"ghcr.io"` | The image registry |
+| jmxExporter.agent.image.repository | string | `"jkroepke/helm-charts/jmx-prometheus-javaagent"` | The image repository |
+| jmxExporter.agent.image.tag | string | `"1.7.0"` | Image tag or digest (`sha256:...`) |
+| jmxExporter.agent.path | string | `"/jmx_prometheus_javaagent.jar"` | Path of the jar inside the image |
 | jmxExporter.config | string | `""` | JMX exporter configuration. Defaults to rules for KRaft controllers and brokers in `files/jmx-exporter.yaml`, based on the Strimzi example metrics. The agent adds the JVM metrics itself. |
 | jmxExporter.enabled | bool | `false` | Enable the JMX exporter |
-| jmxExporter.resources | object | `{"limits":{"memory":"32Mi"},"requests":{"cpu":"10m","memory":"32Mi"}}` | Resource requests and limits of the init container that downloads the agent. The agent itself runs in the Kafka JVM and needs no extra resources. |
 | logging | object | `{"level":"INFO","loggers":{}}` | Kafka application logging (log4j2). Everything goes to stdout; the image default would write the controller, state change, log cleaner, request and authorizer logs only to files that are never rotated away. |
 | logging.level | string | `"INFO"` | Root log level |
 | logging.loggers | object | `{}` | Log levels per logger, e.g. `{org.apache.kafka.controller: DEBUG}` |

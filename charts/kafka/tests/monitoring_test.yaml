@@ -87,3 +87,14 @@ tests:
           value: |
             rules:
               - pattern: ".*"
+
+  - it: should require Kubernetes 1.35 for the agent image volume
+    template: jmx-exporter-configmap.yaml
+    capabilities:
+      majorVersion: 1
+      minorVersion: 34
+    set:
+      jmxExporter.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: jmxExporter mounts the agent as image volume and needs Kubernetes 1.35+

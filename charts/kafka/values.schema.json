@@ -810,19 +810,42 @@
       }
     },
     "jmxExporter": {
-      "description": "Prometheus JMX exporter (https://github.com/prometheus/jmx_exporter) as Java agent in the Kafka JVM of every controller and broker, metrics on port 5556. An init container downloads the agent jar and checks its SHA-256. Kafka opens no remote JMX port. Needs the JVM image, `apache/kafka-native` can't load Java agents. With the exporter, the broker `startupProbe` waits until the broker caught up with its replicas, see `broker.startupProbe`.",
+      "description": "Prometheus JMX exporter (https://github.com/prometheus/jmx_exporter) as Java agent in the Kafka JVM of every controller and broker, metrics on port 5556. The agent jar comes from an image volume (Kubernetes 1.35+). Kafka opens no remote JMX port. Needs the JVM image, `apache/kafka-native` can't load Java agents. With the exporter, the broker `startupProbe` waits until the broker caught up with its replicas, see `broker.startupProbe`.",
       "type": "object",
       "properties": {
         "agent": {
-          "description": "Java agent jar",
+          "description": "Java agent jar, mounted read-only as image volume (Kubernetes 1.35+, `ImageVolume` feature). Nothing is downloaded at runtime.",
           "type": "object",
           "properties": {
-            "sha256": {
-              "description": "SHA-256 of the jar",
-              "type": "string"
+            "image": {
+              "description": "OCI image that contains the official `jmx_prometheus_javaagent` jar",
+              "type": "object",
+              "properties": {
+                "pullPolicy": {
+                  "description": "Image pull policy",
+                  "type": "string",
+                  "enum": [
+                    "Always",
+                    "IfNotPresent",
+                    "Never"
+                  ]
+                },
+                "registry": {
+                  "description": "The image registry",
+                  "type": "string"
+                },
+                "repository": {
+                  "description": "The image repository",
+                  "type": "string"
+                },
+                "tag": {
+                  "description": "Image tag or digest (`sha256:...`)",
+                  "type": "string"
+                }
+              }
             },
-            "url": {
-              "description": "Download URL of `jmx_prometheus_javaagent.jar`, e.g. a mirror in air-gapped clusters",
+            "path": {
+              "description": "Path of the jar inside the image",
               "type": "string"
             }
           }
@@ -834,11 +857,6 @@
         "enabled": {
           "description": "Enable the JMX exporter",
           "type": "boolean"
-        },
-        "resources": {
-          "description": "Resource requests and limits of the init container that downloads the agent. The agent itself runs in the Kafka JVM and needs no extra resources.",
-          "type": "object",
-          "additionalProperties": true
         }
       }
     },

@@ -569,24 +569,26 @@ tests:
     template: controller/statefulset.yaml
     set:
       jmxExporter.enabled: true
-      jmxExporter.agent.url: https://example.com/agent-0.0.0.jar
-      jmxExporter.agent.sha256: "0000"
+      jmxExporter.agent.image.registry: registry.example.com
+      jmxExporter.agent.image.repository: jmx-agent
+      jmxExporter.agent.image.tag: 0.0.0
+      jmxExporter.agent.path: agent/agent.jar
     asserts:
-      - equal:
-          path: spec.template.spec.initContainers[0].name
-          value: jmx-exporter-agent
       - notExists:
-          path: spec.template.spec.initContainers[0].restartPolicy
+          path: spec.template.spec.initContainers
       - contains:
-          path: spec.template.spec.initContainers[0].env
+          path: spec.template.spec.volumes
           content:
-            name: AGENT_URL
-            value: https://example.com/agent-0.0.0.jar
+            name: jmx-exporter
+            image:
+              reference: registry.example.com/jmx-agent:0.0.0
+              pullPolicy: IfNotPresent
       - contains:
-          path: spec.template.spec.initContainers[0].env
+          path: spec.template.spec.containers[0].volumeMounts
           content:
-            name: AGENT_SHA256
-            value: "0000"
+            name: jmx-exporter
+            mountPath: /opt/jmx-exporter
+            readOnly: true
       - lengthEqual:
           path: spec.template.spec.containers
           count: 1
@@ -594,7 +596,7 @@ tests:
           path: spec.template.spec.containers[0].args
           value:
             - /etc/kafka/docker/run
-            - KAFKA_OPTS=-javaagent:/opt/jmx-exporter/jmx_prometheus_javaagent.jar=5556:/etc/jmx-exporter/config.yaml
+            - KAFKA_OPTS=-javaagent:/opt/jmx-exporter/agent/agent.jar=5556:/etc/jmx-exporter/config.yaml
       - notContains:
           path: spec.template.spec.containers[0].env
           any: true
@@ -608,11 +610,6 @@ tests:
             protocol: TCP
       - exists:
           path: spec.template.metadata.annotations["checksum/jmx-exporter-config"]
-      - contains:
-          path: spec.template.spec.volumes
-          content:
-            name: jmx-exporter
-            emptyDir: {}
       - contains:
           path: spec.template.spec.volumes
           content:
@@ -651,3 +648,4 @@ tests:
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 360
+
