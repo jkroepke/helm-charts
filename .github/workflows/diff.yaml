@@ -164,12 +164,16 @@ jobs:
           # dirname twice: charts/<chart>/ci -> charts/<chart>, basename -> <chart>
           chart="$(basename "$(dirname "$(dirname "$value_file")")")"
 
-          # install current target chart into cluster so helm diff has a baseline
-          helm upgrade -i "$chart" "./target/charts/$chart" \
-            --create-namespace \
-            --namespace "$chart" \
-            --wait \
-            --values "$value_file"
+          # install current target chart into cluster so helm diff has a baseline.
+          # Skip when the chart or value file does not exist on the target branch yet
+          # (e.g. a new chart); helm diff then runs with --allow-unreleased.
+          if [[ -f "./target/$value_file" ]]; then
+            helm upgrade -i "$chart" "./target/charts/$chart" \
+              --create-namespace \
+              --namespace "$chart" \
+              --wait \
+              --values "./target/$value_file"
+          fi
 
           {
             printf '```diff\n'
@@ -179,6 +183,7 @@ jobs:
               --normalize-manifests \
               --reset-values \
               --no-color \
+              --allow-unreleased \
               -C 5 \
               --suppress-output-line-regex="helm.sh/chart:" \
               --suppress-output-line-regex="chart:" \
