@@ -97,4 +97,16 @@ tests:
       jmxExporter.enabled: true
     asserts:
       - failedTemplate:
-          errorMessage: jmxExporter mounts the agent as image volume and needs Kubernetes 1.35+
+          errorMessage: jmxExporter.ociMount mounts the agent as image volume and needs Kubernetes 1.35+, set it to false to copy the jar with an init container
+
+  - it: should not require Kubernetes 1.35 when the agent is copied
+    template: jmx-exporter-configmap.yaml
+    capabilities:
+      majorVersion: 1
+      minorVersion: 34
+    set:
+      jmxExporter.enabled: true
+      jmxExporter.ociMount: false
+    asserts:
+      - hasDocuments:
+          count: 1

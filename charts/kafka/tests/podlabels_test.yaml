@@ -58,3 +58,18 @@ tests:
           content:
             name: logs
             emptyDir: {}
+
+  - it: should not set hostUsers by default
+    asserts:
+      - notExists:
+          path: spec.template.spec.hostUsers
+
+  - it: should run the pods in a user namespace with hostUsers false
+    set:
+      controller.hostUsers: false
+      broker.hostUsers: false
+      exporter.hostUsers: false
+    asserts:
+      - equal:
+          path: spec.template.spec.hostUsers
+          value: false

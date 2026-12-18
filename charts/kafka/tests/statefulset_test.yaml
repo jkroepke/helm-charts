@@ -621,7 +621,7 @@ tests:
     template: broker/statefulset.yaml
     set:
       jmxExporter.enabled: true
-      broker.startupMaxLag: 100
+      broker.startupProbeCatchUp.maxLag: 100
     asserts:
       - matchRegex:
           path: spec.template.spec.containers[0].startupProbe.exec.command[2]
@@ -649,3 +649,42 @@ tests:
             timeoutSeconds: 5
             failureThreshold: 360
 
+
+  - it: should copy the agent with an init container when image volumes are not used
+    set:
+      jmxExporter.enabled: true
+      jmxExporter.ociMount: false
+      jmxExporter.agent.image.registry: registry.example.com
+      jmxExporter.agent.image.repository: jmx-agent
+      jmxExporter.agent.image.tag: 0.0.0
+      jmxExporter.agent.path: /agent/agent.jar
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: jmx-exporter-agent
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: registry.example.com/jmx-agent:0.0.0
+      - equal:
+          path: spec.template.spec.initContainers[0].command
+          value: [/bin/cp, /agent/agent.jar, /opt/jmx-exporter/jmx_prometheus_javaagent.jar]
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: jmx-exporter
+            emptyDir: {}
+      - equal:
+          path: spec.template.spec.containers[0].args[1]
+          value: KAFKA_OPTS=-javaagent:/opt/jmx-exporter/jmx_prometheus_javaagent.jar=5556:/etc/jmx-exporter/config.yaml
+
+  - it: should check only the client port with the catch-up check disabled
+    template: broker/statefulset.yaml
+    set:
+      jmxExporter.enabled: true
+      broker.startupProbeCatchUp.enabled: false
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.tcpSocket.port
+          value: client
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe.exec

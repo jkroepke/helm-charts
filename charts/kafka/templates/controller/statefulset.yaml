@@ -52,9 +52,31 @@ spec:
       {{- with $values.priorityClassName }}
       priorityClassName: {{ . }}
       {{- end }}
+      {{- if kindIs "bool" $values.hostUsers }}
+      hostUsers: {{ $values.hostUsers }}
+      {{- end }}
       {{- with $.Values.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if and $.Values.jmxExporter.enabled (not $.Values.jmxExporter.ociMount) }}
+      initContainers:
+        # Copies the agent jar from its image, for clusters without image volumes
+        - name: jmx-exporter-agent
+          image: {{ include "kafka.image" (dict "image" $.Values.jmxExporter.agent.image) | quote }}
+          imagePullPolicy: {{ $.Values.jmxExporter.agent.image.pullPolicy }}
+          command: [/bin/cp, {{ $.Values.jmxExporter.agent.path | quote }}, /opt/jmx-exporter/jmx_prometheus_javaagent.jar]
+          {{- with $.Values.jmxExporter.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $.Values.containerSecurityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: jmx-exporter
+              mountPath: /opt/jmx-exporter
       {{- end }}
       containers:
         - name: kafka
@@ -65,7 +87,7 @@ spec:
           # into CLI tools started with kubectl exec
           args:
             - /etc/kafka/docker/run
-            - {{ printf "KAFKA_OPTS=-javaagent:/opt/jmx-exporter/%s=%s:/etc/jmx-exporter/config.yaml" (trimPrefix "/" $.Values.jmxExporter.agent.path) (include "kafka.port.jmxExporter" $) | quote }}
+            - {{ printf "KAFKA_OPTS=-javaagent:%s=%s:/etc/jmx-exporter/config.yaml" (include "kafka.jmxExporterAgentPath" $) (include "kafka.port.jmxExporter" $) | quote }}
           {{- end }}
           env:
             - name: POD_NAME
@@ -209,11 +231,16 @@ spec:
             secretName: {{ printf "%s-tls" $name }}
         {{- end }}
         {{- if $.Values.jmxExporter.enabled }}
+        {{- if $.Values.jmxExporter.ociMount }}
         # Image volume with the agent jar, nothing is downloaded at runtime
         - name: jmx-exporter
           image:
             reference: {{ include "kafka.image" (dict "image" $.Values.jmxExporter.agent.image) | quote }}
             pullPolicy: {{ $.Values.jmxExporter.agent.image.pullPolicy }}
+        {{- else }}
+        - name: jmx-exporter
+          emptyDir: {}
+        {{- end }}
         - name: jmx-exporter-config
           configMap:
             name: {{ include "kafka.componentName" (dict "root" $ "component" "jmx-exporter") }}

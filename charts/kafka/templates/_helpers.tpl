@@ -309,6 +309,9 @@ spec:
   imagePullSecrets:
     {{- toYaml . | nindent 4 }}
   {{- end }}
+  {{- if kindIs "bool" $values.hostUsers }}
+  hostUsers: {{ $values.hostUsers }}
+  {{- end }}
   {{- with .Values.podSecurityContext }}
   securityContext:
     {{- toYaml . | nindent 4 }}
@@ -381,5 +384,16 @@ Input: (dict "items" .Values.acls "allowed" (list ...) "path" "acls")
 {{- fail (printf "%s[%d]: unknown key %q, allowed: %s" $.path $i $key (join ", " $.allowed)) }}
 {{- end }}
 {{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+Path of the JMX exporter agent jar in the Kafka container
+*/}}
+{{- define "kafka.jmxExporterAgentPath" -}}
+{{- if .Values.jmxExporter.ociMount }}
+{{- printf "/opt/jmx-exporter/%s" (trimPrefix "/" .Values.jmxExporter.agent.path) }}
+{{- else -}}
+/opt/jmx-exporter/jmx_prometheus_javaagent.jar
 {{- end }}
 {{- end }}

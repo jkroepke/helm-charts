@@ -36,9 +36,11 @@ as [image volume](https://kubernetes.io/docs/tasks/configure-pod-container/image
 and a container runtime that supports image volumes (containerd 2.1+, CRI-O 1.31+). The image contains only the
 official jar and is built from `images/jmx-exporter` in this repository. Nothing is downloaded at runtime;
 mirror the image like any other image with `jmxExporter.agent.image`.
+Without image volumes, set `jmxExporter.ociMount=false`: an init container then copies the jar from the same image
+into an emptyDir (the default image has a static `cp` for that).
 
 The [Docker Hardened Image](https://hub.docker.com/hardened-images/catalog/dhi/jmx-exporter) works too, but `dhi.io`
-needs a Docker account and an image pull secret:
+needs a Docker account and an image pull secret, and it has no `cp`, so only with `ociMount: true`:
 
 ```yaml
 imagePullSecrets:
@@ -93,8 +95,8 @@ Controllers only read their keystore at startup (KAFKA-20583), so roll them afte
 A StatefulSet restarts the next pod once the previous one is ready. A broker opens its ports before its replicas have
 caught up, so with a TCP check the next broker could go down while partitions are still under-replicated, and
 `acks=all` producers would fail below `min.insync.replicas`. With `jmxExporter.enabled`, the broker startup probe
-waits until the broker is running and its replica fetchers caught up (`broker.startupMaxLag`). Without the JMX exporter
-it falls back to a TCP check of the client port.
+waits until the broker is running and its replica fetchers caught up (`broker.startupProbeCatchUp`). Without the JMX
+exporter, or with `broker.startupProbeCatchUp.enabled=false`, it checks the client port.
 
 ## Topics and ACLs
 
@@ -201,6 +203,7 @@ Kubernetes: `>=1.29.0-0`
 | broker.extraVolumeMounts | list | `[]` | Extra volume mounts for the Kafka container |
 | broker.extraVolumes | list | `[]` | Extra volumes |
 | broker.heapOpts | string | `"-XX:InitialRAMPercentage=50 -XX:MaxRAMPercentage=50"` | JVM heap options (`KAFKA_HEAP_OPTS`), relative to the memory limit. Kafka relies on the page cache, so keep the heap well below the limit. Ignored by the native image. |
+| broker.hostUsers | string | `nil` | Set to `false` to run the pods in a user namespace (Kubernetes 1.33+, needs runtime and filesystem support), see https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/. Unset uses the cluster default. |
 | broker.livenessProbe | object | `{"failureThreshold":3,"periodSeconds":10,"tcpSocket":{"port":"internal"},"timeoutSeconds":5}` | Liveness probe |
 | broker.nodeSelector | object | `{}` | Node selector |
 | broker.persistence | object | `{"accessModes":["ReadWriteOnce"],"annotations":{},"retentionPolicy":{},"size":"8Gi","storageClassName":""}` | Persistent volume for the log directory |
@@ -220,8 +223,10 @@ Kubernetes: `>=1.29.0-0`
 | broker.service | object | `{"annotations":{},"labels":{}}` | Client Service, the bootstrap address for clients (`<fullname>:9092`) |
 | broker.service.annotations | object | `{}` | Service annotations |
 | broker.service.labels | object | `{}` | Service labels |
-| broker.startupMaxLag | int | `0` | Highest replica fetcher lag in messages at which the startup probe passes, see `startupProbe` |
-| broker.startupProbe | object | `{"failureThreshold":360,"periodSeconds":10,"timeoutSeconds":5}` | Startup probe. Log recovery after an unclean shutdown and catching up with the replicas can take long; the liveness probe only starts after this one, and a rolling update only restarts the next broker after it. Without a handler (`exec`, `httpGet`, `tcpSocket` or `grpc`) the chart adds one: with `jmxExporter.enabled` a check of the JMX exporter metrics that passes once the broker is running and its replica fetchers caught up (`kafka.server:type=ReplicaFetcherManager,name=MaxLag` at most `startupMaxLag` messages), otherwise a TCP check of the client port. |
+| broker.startupProbe | object | `{"failureThreshold":360,"periodSeconds":10,"timeoutSeconds":5}` | Startup probe. Log recovery after an unclean shutdown and catching up with the replicas can take long; the liveness probe only starts after this one, and a rolling update only restarts the next broker after it. Without a handler (`exec`, `httpGet`, `tcpSocket` or `grpc`) the chart adds one: the catch-up check, see `startupProbeCatchUp`, otherwise a TCP check of the client port. |
+| broker.startupProbeCatchUp | object | `{"enabled":true,"maxLag":0}` | Catch-up check of the startup probe. Needs `jmxExporter.enabled`; without the JMX exporter the startup probe checks the client port. |
+| broker.startupProbeCatchUp.enabled | bool | `true` | Let the startup probe pass only once the broker is running (BrokerState 3) and its replica fetchers caught up (`kafka.server:type=ReplicaFetcherManager,name=MaxLag`), so a rolling update waits for in-sync replicas |
+| broker.startupProbeCatchUp.maxLag | int | `0` | Highest replica fetcher lag in messages at which the check passes |
 | broker.statefulSetRecreateJob | object | `{"enabled":false}` | Pre-upgrade Job that resizes the volumes when `persistence.size` changes: it patches the PVCs and deletes the StatefulSet with `--cascade=orphan`, so the upgrade recreates it with the new size while the pods keep running. Needs a StorageClass with `allowVolumeExpansion` and only works with `helm upgrade`: `helm template` and Argo CD can not look up the current StatefulSet. |
 | broker.statefulSetRecreateJob.enabled | bool | `false` | Enable the Job |
 | broker.terminationGracePeriodSeconds | int | `120` | Grace period for the controlled shutdown, which moves partition leadership away before the broker stops |
@@ -245,6 +250,7 @@ Kubernetes: `>=1.29.0-0`
 | controller.extraVolumeMounts | list | `[]` | Extra volume mounts for the Kafka container |
 | controller.extraVolumes | list | `[]` | Extra volumes |
 | controller.heapOpts | string | `"-XX:InitialRAMPercentage=75 -XX:MaxRAMPercentage=75"` | JVM heap options (`KAFKA_HEAP_OPTS`), relative to the memory limit. Ignored by the native image. |
+| controller.hostUsers | string | `nil` | Set to `false` to run the pods in a user namespace (Kubernetes 1.33+, needs runtime and filesystem support), see https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/. Unset uses the cluster default. |
 | controller.livenessProbe | object | `{"failureThreshold":3,"periodSeconds":10,"tcpSocket":{"port":"controller"},"timeoutSeconds":5}` | Liveness probe |
 | controller.nodeSelector | object | `{}` | Node selector |
 | controller.persistence | object | `{"accessModes":["ReadWriteOnce"],"annotations":{},"retentionPolicy":{},"size":"2Gi","storageClassName":""}` | Persistent volume for the metadata log |
@@ -279,10 +285,11 @@ Kubernetes: `>=1.29.0-0`
 | dashboards.enabled | bool | `false` | Create the dashboard ConfigMaps |
 | dashboards.labels | object | `{"grafana_dashboard":"1"}` | Labels of the ConfigMaps, matched by the sidecar |
 | dashboards.namespace | string | `""` | Namespace of the ConfigMaps, defaults to the release namespace |
-| exporter | object | `{"affinity":{},"enabled":true,"extraArgs":[],"image":{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"danielqsj/kafka-exporter","tag":"v1.12.0"},"kafkaVersion":"4.0.0","labels":{},"livenessProbe":{"httpGet":{"path":"/healthz","port":"metrics"},"periodSeconds":30,"timeoutSeconds":10},"nodeSelector":{},"podAnnotations":{},"podLabels":{},"priorityClassName":"","readinessProbe":{"httpGet":{"path":"/healthz","port":"metrics"},"periodSeconds":10,"timeoutSeconds":10},"resources":{"limits":{"memory":"256Mi"},"requests":{"cpu":"10m","memory":"64Mi"}},"tolerations":[]}` | Kafka exporter (https://github.com/danielqsj/kafka_exporter) for topic, partition and consumer group metrics |
+| exporter | object | `{"affinity":{},"enabled":true,"extraArgs":[],"hostUsers":null,"image":{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"danielqsj/kafka-exporter","tag":"v1.12.0"},"kafkaVersion":"4.0.0","labels":{},"livenessProbe":{"httpGet":{"path":"/healthz","port":"metrics"},"periodSeconds":30,"timeoutSeconds":10},"nodeSelector":{},"podAnnotations":{},"podLabels":{},"priorityClassName":"","readinessProbe":{"httpGet":{"path":"/healthz","port":"metrics"},"periodSeconds":10,"timeoutSeconds":10},"resources":{"limits":{"memory":"256Mi"},"requests":{"cpu":"10m","memory":"64Mi"}},"tolerations":[]}` | Kafka exporter (https://github.com/danielqsj/kafka_exporter) for topic, partition and consumer group metrics |
 | exporter.affinity | object | `{}` | Affinity |
 | exporter.enabled | bool | `true` | Deploy the Kafka exporter |
 | exporter.extraArgs | list | `[]` | Extra arguments, e.g. `--topic.filter=^app-.*` |
+| exporter.hostUsers | string | `nil` | Set to `false` to run the pods in a user namespace (Kubernetes 1.33+, needs runtime and filesystem support), see https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/. Unset uses the cluster default. |
 | exporter.image | object | `{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"danielqsj/kafka-exporter","tag":"v1.12.0"}` | Image configuration |
 | exporter.image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
 | exporter.image.registry | string | `"docker.io"` | The image registry |
@@ -308,8 +315,8 @@ Kubernetes: `>=1.29.0-0`
 | image.repository | string | `"apache/kafka"` | The image repository |
 | image.tag | string | `""` | Image tag, defaults to the chart appVersion |
 | imagePullSecrets | list | `[]` | Image pull secrets, e.g. `[{name: registry}]` |
-| jmxExporter | object | `{"agent":{"image":{"pullPolicy":"IfNotPresent","registry":"ghcr.io","repository":"jkroepke/helm-charts/jmx-exporter","tag":"1.7.0"},"path":"/jmx_prometheus_javaagent.jar"},"config":"","enabled":false}` | Prometheus JMX exporter (https://github.com/prometheus/jmx_exporter) as Java agent in the Kafka JVM of every controller and broker, metrics on port 5556. The agent jar comes from an image volume (Kubernetes 1.35+). Kafka opens no remote JMX port. Needs the JVM image, `apache/kafka-native` can't load Java agents. With the exporter, the broker `startupProbe` waits until the broker caught up with its replicas, see `broker.startupProbe`. |
-| jmxExporter.agent | object | `{"image":{"pullPolicy":"IfNotPresent","registry":"ghcr.io","repository":"jkroepke/helm-charts/jmx-exporter","tag":"1.7.0"},"path":"/jmx_prometheus_javaagent.jar"}` | Java agent jar, mounted read-only as image volume (Kubernetes 1.35+, `ImageVolume` feature). Nothing is downloaded at runtime. |
+| jmxExporter | object | `{"agent":{"image":{"pullPolicy":"IfNotPresent","registry":"ghcr.io","repository":"jkroepke/helm-charts/jmx-exporter","tag":"1.7.0"},"path":"/jmx_prometheus_javaagent.jar"},"config":"","enabled":false,"ociMount":true,"resources":{"limits":{"memory":"16Mi"},"requests":{"cpu":"10m","memory":"16Mi"}}}` | Prometheus JMX exporter (https://github.com/prometheus/jmx_exporter) as Java agent in the Kafka JVM of every controller and broker, metrics on port 5556. The agent jar comes from an image volume, see `ociMount`. Kafka opens no remote JMX port. Needs the JVM image, `apache/kafka-native` can't load Java agents. With the exporter, the broker `startupProbe` waits until the broker caught up with its replicas, see `broker.startupProbe`. |
+| jmxExporter.agent | object | `{"image":{"pullPolicy":"IfNotPresent","registry":"ghcr.io","repository":"jkroepke/helm-charts/jmx-exporter","tag":"1.7.0"},"path":"/jmx_prometheus_javaagent.jar"}` | Java agent jar. Nothing is downloaded at runtime. |
 | jmxExporter.agent.image | object | `{"pullPolicy":"IfNotPresent","registry":"ghcr.io","repository":"jkroepke/helm-charts/jmx-exporter","tag":"1.7.0"}` | OCI image that contains the official `jmx_prometheus_javaagent` jar |
 | jmxExporter.agent.image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
 | jmxExporter.agent.image.registry | string | `"ghcr.io"` | The image registry |
@@ -318,6 +325,8 @@ Kubernetes: `>=1.29.0-0`
 | jmxExporter.agent.path | string | `"/jmx_prometheus_javaagent.jar"` | Path of the jar inside the image |
 | jmxExporter.config | string | `""` | JMX exporter configuration. Defaults to rules for KRaft controllers and brokers in `files/jmx-exporter.yaml`, based on the Strimzi example metrics. The agent adds the JVM metrics itself. |
 | jmxExporter.enabled | bool | `false` | Enable the JMX exporter |
+| jmxExporter.ociMount | bool | `true` | Mount the agent image read-only as image volume (Kubernetes 1.35+, `ImageVolume` feature and a runtime that supports it). With `false` an init container copies the jar from the image into an emptyDir; that needs `cp` in the image, which the default image has. |
+| jmxExporter.resources | object | `{"limits":{"memory":"16Mi"},"requests":{"cpu":"10m","memory":"16Mi"}}` | Resource requests and limits of the init container that copies the agent with `ociMount: false` |
 | logging | object | `{"level":"INFO","loggers":{}}` | Kafka application logging (log4j2). Everything goes to stdout; the image default would write the controller, state change, log cleaner, request and authorizer logs only to files that are never rotated away. |
 | logging.level | string | `"INFO"` | Root log level |
 | logging.loggers | object | `{}` | Log levels per logger, e.g. `{org.apache.kafka.controller: DEBUG}` |
@@ -336,8 +345,9 @@ Kubernetes: `>=1.29.0-0`
 | prometheusRule.extraRules | list | `[]` | Extra rules added to the group |
 | prometheusRule.labels | object | `{}` | Extra labels, e.g. to match the `ruleSelector` of Prometheus |
 | prometheusRule.volumeFreePercentWarning | int | `15` | Free space of a broker volume in percent below which `KafkaVolumeFillingUp` fires |
-| provisioning | object | `{"backoffLimit":6,"image":{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"apache/kafka","tag":""},"nodeSelector":{},"podAnnotations":{},"resources":{"limits":{"memory":"384Mi"},"requests":{"cpu":"100m","memory":"384Mi"}},"tolerations":[],"waitTimeoutSeconds":600}` | Job that applies `topics` and `acls`. It is a plain Job named after a hash of its content, so Helm, Argo CD and Flux run it again when the content changes. It waits for the brokers and retries. To rerun a failed Job, delete it and upgrade (or sync) again. |
+| provisioning | object | `{"backoffLimit":6,"hostUsers":null,"image":{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"apache/kafka","tag":""},"nodeSelector":{},"podAnnotations":{},"resources":{"limits":{"memory":"384Mi"},"requests":{"cpu":"100m","memory":"384Mi"}},"tolerations":[],"waitTimeoutSeconds":600}` | Job that applies `topics` and `acls`. It is a plain Job named after a hash of its content, so Helm, Argo CD and Flux run it again when the content changes. It waits for the brokers and retries. To rerun a failed Job, delete it and upgrade (or sync) again. |
 | provisioning.backoffLimit | int | `6` | Retries of the Job |
+| provisioning.hostUsers | string | `nil` | Set to `false` to run the pods in a user namespace (Kubernetes 1.33+, needs runtime and filesystem support), see https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/. Unset uses the cluster default. |
 | provisioning.image | object | `{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"apache/kafka","tag":""}` | Image with the Kafka CLI tools. Defaults to `apache/kafka` with the chart appVersion, also with `apache/kafka-native`. |
 | provisioning.image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
 | provisioning.image.registry | string | `"docker.io"` | The image registry |

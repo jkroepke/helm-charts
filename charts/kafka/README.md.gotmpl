@@ -38,9 +38,11 @@ as [image volume](https://kubernetes.io/docs/tasks/configure-pod-container/image
 and a container runtime that supports image volumes (containerd 2.1+, CRI-O 1.31+). The image contains only the
 official jar and is built from `images/jmx-exporter` in this repository. Nothing is downloaded at runtime;
 mirror the image like any other image with `jmxExporter.agent.image`.
+Without image volumes, set `jmxExporter.ociMount=false`: an init container then copies the jar from the same image
+into an emptyDir (the default image has a static `cp` for that).
 
 The [Docker Hardened Image](https://hub.docker.com/hardened-images/catalog/dhi/jmx-exporter) works too, but `dhi.io`
-needs a Docker account and an image pull secret:
+needs a Docker account and an image pull secret, and it has no `cp`, so only with `ociMount: true`:
 
 ```yaml
 imagePullSecrets:
@@ -95,8 +97,8 @@ Controllers only read their keystore at startup (KAFKA-20583), so roll them afte
 A StatefulSet restarts the next pod once the previous one is ready. A broker opens its ports before its replicas have
 caught up, so with a TCP check the next broker could go down while partitions are still under-replicated, and
 `acks=all` producers would fail below `min.insync.replicas`. With `jmxExporter.enabled`, the broker startup probe
-waits until the broker is running and its replica fetchers caught up (`broker.startupMaxLag`). Without the JMX exporter
-it falls back to a TCP check of the client port.
+waits until the broker is running and its replica fetchers caught up (`broker.startupProbeCatchUp`). Without the JMX
+exporter, or with `broker.startupProbeCatchUp.enabled=false`, it checks the client port.
 
 ## Topics and ACLs
 
