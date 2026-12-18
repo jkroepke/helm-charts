@@ -10,5 +10,29 @@
     "**/__tests__/**",
     "**/__fixtures__/**",
     "charts/*/tests/**"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Update the jar version and checksum in images/*/Dockerfile",
+      "managerFilePatterns": [
+        "/^images/[^/]+/Dockerfile$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>[a-z-]+?) depName=(?<depName>\\S+)\\nARG VERSION=(?<currentValue>\\S+)\\nARG SHA256=(?<currentDigest>[a-f0-9]{64})\\n"
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "Keep the chart default of the JMX exporter agent image in sync with images/jmx-prometheus-javaagent",
+      "managerFilePatterns": [
+        "/^charts/kafka/values\\.yaml$/"
+      ],
+      "matchStrings": [
+        "repository: jkroepke/helm-charts/jmx-prometheus-javaagent\\n(?:.*\\n)*?\\s+tag: \"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "prometheus/jmx_exporter"
+    }
   ]
 }
