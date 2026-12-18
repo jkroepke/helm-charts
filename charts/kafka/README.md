@@ -37,6 +37,22 @@ and a container runtime that supports image volumes (containerd 2.1+, CRI-O 1.31
 official jar and is built from `images/jmx-prometheus-javaagent` in this repository. Nothing is downloaded at runtime;
 mirror the image like any other image with `jmxExporter.agent.image`.
 
+The [Docker Hardened Image](https://hub.docker.com/hardened-images/catalog/dhi/jmx-exporter) works too, but `dhi.io`
+needs a Docker account and an image pull secret:
+
+```yaml
+imagePullSecrets:
+  - name: dhi-io
+jmxExporter:
+  enabled: true
+  agent:
+    image:
+      registry: dhi.io
+      repository: jmx-exporter
+      tag: "1.5.0"
+    path: /opt/jmx-exporter/jmx_prometheus_javaagent.jar
+```
+
 `apache/kafka-native` works too. It can't load the JMX exporter Java agent, so set `jmxExporter.enabled=false`.
 
 The brokers listen on `CLIENT` (9092) for clients and `INTERNAL` (9094) for replication, the controllers on `CONTROLLER` (9093).
