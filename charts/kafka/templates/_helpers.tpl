@@ -206,6 +206,13 @@ Input: (dict "root" $ "component" "broker")
 {{- $_ := set $config "ssl.client.auth" $root.Values.tls.clientAuth }}
 {{- $_ := set $config "ssl.principal.mapping.rules" "RULE:^CN=([^,]+).*$/$1/,DEFAULT" }}
 {{- end }}
+{{- if $root.Values.authorization.enabled }}
+{{- if not (and $root.Values.tls.enabled (eq $root.Values.tls.clientAuth "required")) }}
+{{- fail "authorization.enabled needs tls.enabled and tls.clientAuth=required, the principals come from the client certificates" }}
+{{- end }}
+{{- $_ := set $config "authorizer.class.name" "org.apache.kafka.metadata.authorizer.StandardAuthorizer" }}
+{{- $_ := set $config "super.users" (include "kafka.superUsers" $root) }}
+{{- end }}
 {{- $config = mergeOverwrite $config (deepCopy ($root.Values.configuration | default dict)) (deepCopy ($values.configuration | default dict)) }}
 {{- toYaml $config }}
 {{- end }}
@@ -251,5 +258,128 @@ renders without lookup. Kafka expects 16 bytes encoded as base64url without padd
 {{- .Values.clusterID }}
 {{- else }}
 {{- printf "%s/%s" (include "kafka.namespace" .) (include "kafka.fullname" .) | sha256sum | trunc 16 | b64enc | trimSuffix "==" | replace "+" "-" | replace "/" "_" }}
+{{- end }}
+{{- end }}
+
+{{/*
+Super users when authorization is enabled: the brokers, the controllers, the provisioning Job and authorization.superUsers
+*/}}
+{{- define "kafka.superUsers" -}}
+{{- $users := list }}
+{{- range list "broker" "controller" "admin" }}
+{{- $users = append $users (printf "User:%s" (include "kafka.componentName" (dict "root" $ "component" .))) }}
+{{- end }}
+{{- join ";" (concat $users .Values.authorization.superUsers) }}
+{{- end }}
+
+{{/*
+Whether the provisioning Job is needed: topics, ACLs, or the exporter ACLs when authorization is enabled
+*/}}
+{{- define "kafka.provisioningEnabled" -}}
+{{- if or .Values.topics .Values.acls (and .Values.authorization.enabled .Values.exporter.enabled) }}true{{ end }}
+{{- end }}
+
+{{/*
+Shell-quote a string with single quotes
+*/}}
+{{- define "kafka.shellQuote" -}}
+'{{ toString . | replace "'" "'\\''" }}'
+{{- end }}
+
+{{/*
+Pod template of the provisioning Job. Its hash names the Job.
+*/}}
+{{- define "kafka.provisioningPodTemplate" -}}
+{{- $ctx := dict "root" . "component" "provisioning" }}
+{{- $values := .Values.provisioning }}
+metadata:
+  labels:
+    {{- include "kafka.componentPodLabels" $ctx | nindent 4 }}
+  annotations:
+    checksum/script: {{ tpl (.Files.Get "files/provisioning.sh") . | sha256sum }}
+    {{- with $values.podAnnotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  restartPolicy: Never
+  serviceAccountName: {{ include "kafka.serviceAccountName" . }}
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with .Values.podSecurityContext }}
+  securityContext:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  containers:
+    - name: provisioning
+      image: {{ include "kafka.image" (dict "image" $values.image "defaultTag" .Chart.AppVersion) | quote }}
+      imagePullPolicy: {{ $values.image.pullPolicy }}
+      command: [/bin/bash, /etc/kafka-provisioning/provisioning.sh]
+      env:
+        # The CLI tools start a JVM per call, optimize for startup time
+        - name: KAFKA_HEAP_OPTS
+          value: -XX:MaxRAMPercentage=75
+        - name: KAFKA_JVM_PERFORMANCE_OPTS
+          value: -XX:+UseSerialGC -XX:TieredStopAtLevel=1
+        - name: LOG_DIR
+          value: /tmp
+        {{- if .Values.tls.enabled }}
+        - name: KEYSTORE_PASSWORD
+          value: {{ .Values.tls.keystorePassword | quote }}
+        {{- end }}
+      {{- with $values.resources }}
+      resources:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.containerSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        - name: script
+          mountPath: /etc/kafka-provisioning
+          readOnly: true
+        {{- if .Values.tls.enabled }}
+        - name: tls
+          mountPath: /etc/kafka/tls
+          readOnly: true
+        {{- end }}
+  {{- with $values.nodeSelector }}
+  nodeSelector:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with $values.tolerations }}
+  tolerations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  volumes:
+    - name: tmp
+      emptyDir: {}
+    - name: script
+      configMap:
+        name: {{ include "kafka.componentName" $ctx }}
+    {{- if .Values.tls.enabled }}
+    - name: tls
+      secret:
+        secretName: {{ printf "%s-tls" (include "kafka.componentName" (dict "root" . "component" "admin")) }}
+    {{- end }}
+{{- end }}
+
+{{/*
+Fail on unknown keys in the items of a list, so a typo does not silently change what the Job applies.
+Input: (dict "items" .Values.acls "allowed" (list ...) "path" "acls")
+*/}}
+{{- define "kafka.validateKeys" -}}
+{{- range $i, $item := .items }}
+{{- range $key, $_ := $item }}
+{{- if not (has $key $.allowed) }}
+{{- fail (printf "%s[%d]: unknown key %q, allowed: %s" $.path $i $key (join ", " $.allowed)) }}
+{{- end }}
+{{- end }}
 {{- end }}
 {{- end }}

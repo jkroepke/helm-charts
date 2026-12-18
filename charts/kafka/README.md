@@ -63,9 +63,40 @@ Kafka reads the keystores only at startup. Restart the pods after a renewal, for
 
 ## Topics and ACLs
 
-The chart does not manage topics, users or ACLs. Authorization can be enabled through `configuration`, for example
-`authorizer.class.name: org.apache.kafka.metadata.authorizer.StandardAuthorizer` with
-`super.users: User:<fullname>-broker;User:<fullname>-controller` when TLS client authentication is enabled.
+Without an operator, the chart manages topics, ACLs and client certificates from the values. A Job applies `topics` and
+`acls` with the Kafka CLI tools. It is named after a hash of its content, so Helm, Argo CD and Flux run it again whenever
+the topics or ACLs change. It is additive: missing topics are created, partitions are only increased, topic `config` is
+set, ACLs are added. Nothing is deleted, and fewer partitions or another replication factor only print a warning.
+
+```yaml
+tls:
+  enabled: true
+authorization:
+  enabled: true
+users:
+  - name: app-a # Secret <fullname>-user-app-a with a client certificate for User:app-a
+topics:
+  - name: orders
+    partitions: 6
+    config:
+      retention.ms: 604800000
+acls:
+  - principal: User:app-a
+    resourceType: topic
+    name: orders
+    operations: [Read, Write, Describe]
+  - principal: User:app-a
+    resourceType: group
+    name: app-a-
+    patternType: prefixed
+    operations: [Read]
+```
+
+`authorization.enabled` turns on the KRaft `StandardAuthorizer` and needs TLS with client certificates. The brokers,
+controllers and the Job (`User:<fullname>-admin`) are super users, the Kafka exporter gets read-only Describe ACLs.
+Clients without an ACL are denied, so add the ACLs before enabling authorization on an existing cluster. Remove ACLs
+that are no longer in the values with `kafka-acls.sh --remove`. A failed Job is not retried after `backoffLimit`; delete it
+and upgrade or sync again.
 
 ## Scaling
 
@@ -93,6 +124,10 @@ Kubernetes: `>=1.28.0-0`
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
+| acls | list | `[]` | ACLs added by the provisioning Job when `authorization.enabled`. `name` is the resource name (`*` for all, not used for `cluster`), `patternType` defaults to `literal`, `permission` to `allow` and `host` to `*`. ACLs removed from this list are not deleted, remove them with `kafka-acls.sh --remove`. |
+| authorization | object | `{"enabled":false,"superUsers":[]}` | Authorization with the KRaft `StandardAuthorizer` on controllers and brokers. Needs `tls.enabled` and `tls.clientAuth: required`, because the principal comes from the client certificate. Clients without a matching ACL are denied. The brokers, controllers and the provisioning Job (`User:<fullname>-admin`) are super users; the Kafka exporter gets Describe ACLs on the cluster, all topics and all groups. |
+| authorization.enabled | bool | `false` | Enable authorization. Clients without ACLs lose access, so add `acls` before enabling it on an existing cluster. |
+| authorization.superUsers | list | `[]` | Extra super users, e.g. `["User:ops"]` |
 | broker.affinity | object | `{}` | Affinity, replaces the `podAntiAffinity` preset |
 | broker.annotations | object | `{}` | Annotations of the StatefulSet |
 | broker.configuration | object | `{}` | Kafka configuration for brokers only, merged over `configuration` |
@@ -212,6 +247,18 @@ Kubernetes: `>=1.28.0-0`
 | nameOverride | string | `""` | Override the chart name |
 | namespaceOverride | string | `""` | Override the namespace of the resources (defaults to the release namespace) |
 | podSecurityContext | object | `{"fsGroup":1000,"fsGroupChangePolicy":"OnRootMismatch","runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod security context for all pods. The Kafka images run as `appuser` (UID 1000). |
+| provisioning | object | `{"backoffLimit":6,"image":{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"apache/kafka","tag":""},"nodeSelector":{},"podAnnotations":{},"resources":{"limits":{"memory":"384Mi"},"requests":{"cpu":"100m","memory":"384Mi"}},"tolerations":[],"waitTimeoutSeconds":600}` | Job that applies `topics` and `acls`. It is a plain Job named after a hash of its content, so Helm, Argo CD and Flux run it again when the content changes. It waits for the brokers and retries. To rerun a failed Job, delete it and upgrade (or sync) again. |
+| provisioning.backoffLimit | int | `6` | Retries of the Job |
+| provisioning.image | object | `{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"apache/kafka","tag":""}` | Image with the Kafka CLI tools. Defaults to `apache/kafka` with the chart appVersion, also with `apache/kafka-native`. |
+| provisioning.image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
+| provisioning.image.registry | string | `"docker.io"` | The image registry |
+| provisioning.image.repository | string | `"apache/kafka"` | The image repository |
+| provisioning.image.tag | string | `""` | Image tag, defaults to the chart appVersion |
+| provisioning.nodeSelector | object | `{}` | Node selector |
+| provisioning.podAnnotations | object | `{}` | Extra pod annotations |
+| provisioning.resources | object | `{"limits":{"memory":"384Mi"},"requests":{"cpu":"100m","memory":"384Mi"}}` | Resource requests and limits |
+| provisioning.tolerations | list | `[]` | Tolerations |
+| provisioning.waitTimeoutSeconds | int | `600` | Seconds the Job waits for the brokers before it fails |
 | serviceAccount | object | `{"annotations":{},"create":true,"labels":{},"name":""}` | Service account shared by all pods |
 | serviceAccount.annotations | object | `{}` | Annotations for the service account |
 | serviceAccount.create | bool | `true` | Create the service account |
@@ -242,3 +289,5 @@ Kubernetes: `>=1.28.0-0`
 | tls.privateKey.algorithm | string | `"ECDSA"` | Private key algorithm |
 | tls.privateKey.size | int | `384` | Private key size; for ECDSA 256, 384 or 521 |
 | tls.renewBefore | string | `"360h"` | Renew the certificate this long before it expires |
+| topics | list | `[]` | Topics created by the provisioning Job. Existing topics are updated: more partitions and the given `config` are applied, fewer partitions or another replication factor only print a warning. Topics removed from this list are not deleted. `partitions` and `replicationFactor` default to the cluster defaults. |
+| users | list | `[]` | Client certificates for applications, issued by the chart CA (needs `tls.enabled`). The principal is `User:<name>`, the Secret `<secretName>` (default `<fullname>-user-<name>`) holds `tls.crt`, `tls.key`, `ca.crt` and the PKCS#12 `keystore.p12`/`truststore.p12` with `tls.keystorePassword`. |

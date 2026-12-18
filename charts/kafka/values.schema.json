@@ -2,6 +2,94 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
   "properties": {
+    "acls": {
+      "description": "ACLs added by the provisioning Job when `authorization.enabled`. `name` is the resource name (`*` for all, not used for `cluster`), `patternType` defaults to `literal`, `permission` to `allow` and `host` to `*`. ACLs removed from this",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "principal",
+          "resourceType",
+          "operations"
+        ],
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9._*-]+$"
+          },
+          "operations": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "All",
+                "Read",
+                "Write",
+                "Create",
+                "Delete",
+                "Alter",
+                "Describe",
+                "ClusterAction",
+                "DescribeConfigs",
+                "AlterConfigs",
+                "IdempotentWrite",
+                "CreateTokens",
+                "DescribeTokens"
+              ]
+            }
+          },
+          "patternType": {
+            "type": "string",
+            "enum": [
+              "literal",
+              "prefixed"
+            ]
+          },
+          "permission": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny"
+            ]
+          },
+          "principal": {
+            "type": "string",
+            "pattern": "^User:.+$"
+          },
+          "resourceType": {
+            "type": "string",
+            "enum": [
+              "topic",
+              "group",
+              "cluster",
+              "transactionalId"
+            ]
+          }
+        }
+      }
+    },
+    "authorization": {
+      "description": "Authorization with the KRaft `StandardAuthorizer` on controllers and brokers. Needs `tls.enabled` and `tls.clientAuth: required`, because the principal comes from the client certificate. Clients without a matching ACL are denied. The brokers, controllers and the provisioning Job (`User:\u003cfullname\u003e-admin`) are super users; the Kafka exporter gets Describe ACLs on the cluster, all topics and all groups.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "description": "Enable authorization. Clients without ACLs lose access, so add `acls` before enabling it on an existing cluster.",
+          "type": "boolean"
+        },
+        "superUsers": {
+          "description": "Extra super users, e.g. `[\"User:ops\"]`",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^User:.+$"
+          }
+        }
+      }
+    },
     "broker": {
       "type": "object",
       "properties": {
@@ -758,6 +846,70 @@
       "type": "object",
       "additionalProperties": true
     },
+    "provisioning": {
+      "description": "Job that applies `topics` and `acls`. It is a plain Job named after a hash of its content, so Helm, Argo CD and Flux run it again when the content changes. It waits for the brokers and retries. To rerun a failed Job, delete it and upgrade (or sync) again.",
+      "type": "object",
+      "properties": {
+        "backoffLimit": {
+          "description": "Retries of the Job",
+          "type": "integer"
+        },
+        "image": {
+          "description": "Image with the Kafka CLI tools. Defaults to `apache/kafka` with the chart appVersion, also with `apache/kafka-native`.",
+          "type": "object",
+          "properties": {
+            "pullPolicy": {
+              "description": "Image pull policy",
+              "type": "string",
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            },
+            "registry": {
+              "description": "The image registry",
+              "type": "string"
+            },
+            "repository": {
+              "description": "The image repository",
+              "type": "string"
+            },
+            "tag": {
+              "description": "Image tag, defaults to the chart appVersion",
+              "type": "string"
+            }
+          }
+        },
+        "nodeSelector": {
+          "description": "Node selector",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "podAnnotations": {
+          "description": "Extra pod annotations",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "resources": {
+          "description": "Resource requests and limits",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "tolerations": {
+          "description": "Tolerations",
+          "type": "array"
+        },
+        "waitTimeoutSeconds": {
+          "description": "Seconds the Job waits for the brokers before it fails",
+          "type": "integer"
+        }
+      }
+    },
     "serviceAccount": {
       "description": "Service account shared by all pods",
       "type": "object",
@@ -919,6 +1071,59 @@
         "renewBefore": {
           "description": "Renew the certificate this long before it expires",
           "type": "string"
+        }
+      }
+    },
+    "topics": {
+      "description": "Topics created by the provisioning Job. Existing topics are updated: more partitions and the given `config` are applied, fewer partitions or another replication factor only print a warning. Topics removed from this list are not deleted. `partitions` and `replicationFactor` default to the cluster defaults.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "config": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9._-]{1,249}$"
+          },
+          "partitions": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "replicationFactor": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "users": {
+      "description": "Client certificates for applications, issued by the chart CA (needs `tls.enabled`). The principal is `User:\u003cname\u003e`, the Secret `\u003csecretName\u003e` (default `\u003cfullname\u003e-user-\u003cname\u003e`) holds `tls.crt`, `tls.key`, `ca.crt` and the PKCS#12 `keystore.p12`/`truststore.p12` with `tls.keystorePassword`.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9._-]+$"
+          },
+          "secretName": {
+            "type": "string"
+          }
         }
       }
     }

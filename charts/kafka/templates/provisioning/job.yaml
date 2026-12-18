@@ -1,0 +1,17 @@
+{{- if include "kafka.provisioningEnabled" . }}
+{{- $ctx := dict "root" . "component" "provisioning" }}
+{{- $values := .Values.provisioning }}
+{{- $template := include "kafka.provisioningPodTemplate" . | trim }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  # Named after its content: a changed script or pod spec creates a new Job, which Helm, Argo CD and Flux then run
+  name: {{ printf "%s-%s" (include "kafka.componentName" $ctx) ($template | sha256sum | trunc 8) }}
+  namespace: {{ include "kafka.namespace" . }}
+  labels:
+    {{- include "kafka.componentLabels" $ctx | nindent 4 }}
+spec:
+  backoffLimit: {{ $values.backoffLimit }}
+  template:
+    {{- $template | nindent 4 }}
+{{- end }}

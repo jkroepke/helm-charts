@@ -142,6 +142,86 @@ tls:
     # -- Renew the CA certificate this long before it expires
     renewBefore: 720h
 
+# -- Authorization with the KRaft `StandardAuthorizer` on controllers and brokers. Needs `tls.enabled` and
+# `tls.clientAuth: required`, because the principal comes from the client certificate. Clients without a matching ACL are
+# denied. The brokers, controllers and the provisioning Job (`User:<fullname>-admin`) are super users; the Kafka exporter
+# gets Describe ACLs on the cluster, all topics and all groups.
+authorization:
+  # -- Enable authorization. Clients without ACLs lose access, so add `acls` before enabling it on an existing cluster.
+  enabled: false
+  # @schema item:string;itemPattern:^User:.+$
+  # -- Extra super users, e.g. `["User:ops"]`
+  superUsers: []
+
+# @schema item:object;itemRequired:[name];itemProperties:{"name":{"type":"string","pattern":"^[a-zA-Z0-9._-]{1,249}$"},"partitions":{"type":"integer","minimum":1},"replicationFactor":{"type":"integer","minimum":1},"config":{"type":"object","additionalProperties":{"type":["string","number","boolean"]}}}
+# -- Topics created by the provisioning Job. Existing topics are updated: more partitions and the given `config` are
+# applied, fewer partitions or another replication factor only print a warning. Topics removed from this list are not
+# deleted. `partitions` and `replicationFactor` default to the cluster defaults.
+topics: []
+#  - name: orders
+#    partitions: 6
+#    config:
+#      retention.ms: 604800000
+#      cleanup.policy: compact
+
+# @schema item:object;itemRequired:[principal, resourceType, operations];itemProperties:{"principal":{"type":"string","pattern":"^User:.+$"},"resourceType":{"type":"string","enum":["topic","group","cluster","transactionalId"]},"name":{"type":"string","pattern":"^[a-zA-Z0-9._*-]+$"},"patternType":{"type":"string","enum":["literal","prefixed"]},"operations":{"type":"array","minItems":1,"items":{"type":"string","enum":["All","Read","Write","Create","Delete","Alter","Describe","ClusterAction","DescribeConfigs","AlterConfigs","IdempotentWrite","CreateTokens","DescribeTokens"]}},"permission":{"type":"string","enum":["allow","deny"]},"host":{"type":"string"}}
+# -- ACLs added by the provisioning Job when `authorization.enabled`. `name` is the resource name (`*` for all, not used
+# for `cluster`), `patternType` defaults to `literal`, `permission` to `allow` and `host` to `*`. ACLs removed from this
+# list are not deleted, remove them with `kafka-acls.sh --remove`.
+acls: []
+#  - principal: User:app-a
+#    resourceType: topic
+#    name: orders
+#    operations: [Read, Write, Describe]
+#  - principal: User:app-a
+#    resourceType: group
+#    name: app-a-
+#    patternType: prefixed
+#    operations: [Read]
+
+# @schema item:object;itemRequired:[name];itemProperties:{"name":{"type":"string","pattern":"^[a-zA-Z0-9._-]+$"},"secretName":{"type":"string"}}
+# -- Client certificates for applications, issued by the chart CA (needs `tls.enabled`). The principal is
+# `User:<name>`, the Secret `<secretName>` (default `<fullname>-user-<name>`) holds `tls.crt`, `tls.key`, `ca.crt` and the
+# PKCS#12 `keystore.p12`/`truststore.p12` with `tls.keystorePassword`.
+users: []
+#  - name: app-a
+
+# -- Job that applies `topics` and `acls`. It is a plain Job named after a hash of its content, so Helm, Argo CD and Flux
+# run it again when the content changes. It waits for the brokers and retries. To rerun a failed Job, delete it and
+# upgrade (or sync) again.
+provisioning:
+  # -- Image with the Kafka CLI tools. Defaults to `apache/kafka` with the chart appVersion, also with `apache/kafka-native`.
+  image:
+    # -- The image registry
+    registry: docker.io
+    # -- The image repository
+    repository: apache/kafka
+    # -- Image tag, defaults to the chart appVersion
+    tag: ""
+    # @schema enum:[Always, IfNotPresent, Never]
+    # -- Image pull policy
+    pullPolicy: IfNotPresent
+  # -- Retries of the Job
+  backoffLimit: 6
+  # -- Seconds the Job waits for the brokers before it fails
+  waitTimeoutSeconds: 600
+  # @schema skipProperties:true;additionalProperties:true
+  # -- Resource requests and limits
+  resources:
+    requests:
+      cpu: 100m
+      memory: 384Mi
+    limits:
+      memory: 384Mi
+  # @schema additionalProperties:{"type":"string"}
+  # -- Extra pod annotations
+  podAnnotations: {}
+  # @schema additionalProperties:{"type":"string"}
+  # -- Node selector
+  nodeSelector: {}
+  # -- Tolerations
+  tolerations: []
+
 controller:
   # @schema minimum:1
   # -- Number of KRaft controllers. Use an odd number; 3 tolerates one and 5 tolerates two failed controllers.
