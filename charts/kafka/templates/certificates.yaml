@@ -1,0 +1,109 @@
+{{- if .Values.tls.enabled }}
+{{- $fullname := include "kafka.fullname" . }}
+{{- $ns := include "kafka.namespace" . }}
+{{- $tls := .Values.tls }}
+{{- $issuerRef := dict "name" $tls.issuerRef.name "kind" $tls.issuerRef.kind "group" $tls.issuerRef.group }}
+{{- if not $tls.issuerRef.name }}
+{{- $caName := include "kafka.componentName" (dict "root" . "component" "ca") }}
+{{- $issuerRef = dict "name" $caName "kind" "Issuer" "group" "cert-manager.io" }}
+{{- $selfSignedName := include "kafka.componentName" (dict "root" . "component" "selfsigned") }}
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $selfSignedName }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "kafka.componentLabels" (dict "root" . "component" "ca") | nindent 4 }}
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $caName }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "kafka.componentLabels" (dict "root" . "component" "ca") | nindent 4 }}
+spec:
+  isCA: true
+  commonName: {{ printf "%s CA" $fullname | quote }}
+  secretName: {{ $caName }}
+  duration: {{ $tls.ca.duration }}
+  renewBefore: {{ $tls.ca.renewBefore }}
+  privateKey:
+    algorithm: {{ $tls.privateKey.algorithm }}
+    size: {{ $tls.privateKey.size }}
+    rotationPolicy: Always
+  issuerRef:
+    name: {{ $selfSignedName }}
+    kind: Issuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $caName }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "kafka.componentLabels" (dict "root" . "component" "ca") | nindent 4 }}
+spec:
+  ca:
+    secretName: {{ $caName }}
+{{- end }}
+{{- $components := list "controller" "broker" }}
+{{- if .Values.exporter.enabled }}
+{{- $components = append $components "exporter" }}
+{{- end }}
+{{- range $component := $components }}
+{{- $ctx := dict "root" $ "component" $component }}
+{{- $name := include "kafka.componentName" $ctx }}
+{{- $headless := include "kafka.headlessServiceName" $ctx }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "kafka.componentLabels" $ctx | nindent 4 }}
+spec:
+  secretName: {{ printf "%s-tls" $name }}
+  # The principal of the role is User:<commonName>, see ssl.principal.mapping.rules
+  commonName: {{ $name }}
+  {{- if eq $component "exporter" }}
+  usages:
+    - client auth
+  {{- else }}
+  usages:
+    - server auth
+    - client auth
+  dnsNames:
+    - {{ printf "*.%s.%s.svc.%s" $headless $ns $.Values.clusterDomain | quote }}
+    - {{ printf "*.%s.%s.svc" $headless $ns | quote }}
+    {{- if eq $component "broker" }}
+    - {{ $fullname }}
+    - {{ printf "%s.%s" $fullname $ns }}
+    - {{ printf "%s.%s.svc" $fullname $ns }}
+    - {{ printf "%s.%s.svc.%s" $fullname $ns $.Values.clusterDomain }}
+    {{- range $tls.extraDnsNames }}
+    - {{ tpl . $ }}
+    {{- end }}
+    {{- end }}
+  keystores:
+    pkcs12:
+      create: true
+      # Java 20+ can not read the default LegacyRC2 profile
+      profile: Modern2023
+      password: {{ $tls.keystorePassword | quote }}
+  {{- end }}
+  duration: {{ $tls.duration }}
+  renewBefore: {{ $tls.renewBefore }}
+  privateKey:
+    algorithm: {{ $tls.privateKey.algorithm }}
+    size: {{ $tls.privateKey.size }}
+    encoding: PKCS8
+    rotationPolicy: Always
+  issuerRef:
+    {{- toYaml $issuerRef | nindent 4 }}
+{{- end }}
+{{- end }}

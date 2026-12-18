@@ -1,0 +1,46 @@
+# $schema: https://raw.githubusercontent.com/helm-unittest/helm-unittest/refs/heads/main/schema/helm-testsuite.json
+suite: values schema
+templates:
+  - broker/statefulset.yaml
+tests:
+  - it: should reject unknown top-level values
+    set:
+      unknownValue: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional properties 'unknownValue' not allowed"
+
+  - it: should reject an unknown anti-affinity preset
+    set:
+      broker.podAntiAffinity: maybe
+    asserts:
+      - failedTemplate:
+          errorPattern: podAntiAffinity
+
+  - it: should reject zero replicas
+    set:
+      controller.replicas: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: replicas
+
+  - it: should reject nested configuration values
+    set:
+      configuration:
+        log:
+          retention: 1
+    asserts:
+      - failedTemplate:
+          errorPattern: configuration
+
+  - it: should accept string and boolean configuration values
+    set:
+      configuration:
+        auto.create.topics.enable: false
+        compression.type: zstd
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_AUTO_CREATE_TOPICS_ENABLE
+            value: "false"

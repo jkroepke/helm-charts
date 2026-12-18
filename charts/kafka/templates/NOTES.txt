@@ -1,0 +1,19 @@
+Kafka {{ include "kafka.imageTag" . }} with {{ .Values.controller.replicas }} KRaft controller(s) and {{ .Values.broker.replicas }} broker(s).
+
+Bootstrap server for clients in the cluster:
+
+  {{ include "kafka.bootstrapServer" . }} ({{ ternary "TLS" "PLAINTEXT" .Values.tls.enabled }})
+{{- if .Values.tls.enabled }}
+{{- if not .Values.tls.issuerRef.name }}
+
+Clients trust the CA in the Secret {{ include "kafka.componentName" (dict "root" . "component" "ca") }} (ca.crt).
+{{- if ne .Values.tls.clientAuth "none" }} Issue client certificates
+from the Issuer {{ include "kafka.componentName" (dict "root" . "component" "ca") }} in the namespace {{ include "kafka.namespace" . }}; the principal is User:<common name>.
+{{- end }}
+{{- end }}
+{{- end }}
+
+Check the controller quorum:
+
+  kubectl exec -n {{ include "kafka.namespace" . }} {{ include "kafka.componentName" (dict "root" . "component" "broker") }}-0 -c kafka -- \
+    /opt/kafka/bin/kafka-metadata-quorum.sh --bootstrap-server localhost:{{ include "kafka.port.client" . }}{{ if .Values.tls.enabled }} --command-config <client.properties with TLS settings>{{ end }} describe --status

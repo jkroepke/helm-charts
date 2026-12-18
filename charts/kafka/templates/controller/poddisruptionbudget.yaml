@@ -1,0 +1,15 @@
+{{- $ctx := dict "root" . "component" "controller" }}
+{{- with .Values.controller.podDisruptionBudget }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "kafka.componentName" $ctx }}
+  namespace: {{ include "kafka.namespace" $ }}
+  labels:
+    {{- include "kafka.componentLabels" $ctx | nindent 4 }}
+spec:
+  {{- toYaml . | nindent 2 }}
+  selector:
+    matchLabels:
+      {{- include "kafka.componentSelectorLabels" $ctx | nindent 6 }}
+{{- end }}
