@@ -33,10 +33,10 @@ The chart runs Kafka in KRaft mode with the official `apache/kafka` image:
 * optionally the [Kafka exporter](https://github.com/danielqsj/kafka_exporter) and the
   [JMX exporter](https://github.com/prometheus/jmx_exporter) as Java agent in the Kafka JVM.
 
-The JMX exporter agent is mounted read-only from the image `ghcr.io/jkroepke/helm-charts/jmx-prometheus-javaagent`
+The JMX exporter agent is mounted read-only from the image `ghcr.io/jkroepke/helm-charts/jmx-exporter`
 as [image volume](https://kubernetes.io/docs/tasks/configure-pod-container/image-volumes/), so it needs Kubernetes 1.35+
 and a container runtime that supports image volumes (containerd 2.1+, CRI-O 1.31+). The image contains only the
-official jar and is built from `images/jmx-prometheus-javaagent` in this repository. Nothing is downloaded at runtime;
+official jar and is built from `images/jmx-exporter` in this repository. Nothing is downloaded at runtime;
 mirror the image like any other image with `jmxExporter.agent.image`.
 
 The [Docker Hardened Image](https://hub.docker.com/hardened-images/catalog/dhi/jmx-exporter) works too, but `dhi.io`

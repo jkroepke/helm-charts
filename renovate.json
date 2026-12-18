@@ -24,12 +24,12 @@
     },
     {
       "customType": "regex",
-      "description": "Keep the chart default of the JMX exporter agent image in sync with images/jmx-prometheus-javaagent",
+      "description": "Keep the chart default of the JMX exporter agent image in sync with images/jmx-exporter",
       "managerFilePatterns": [
         "/^charts/kafka/values\\.yaml$/"
       ],
       "matchStrings": [
-        "repository: jkroepke/helm-charts/jmx-prometheus-javaagent\\n(?:.*\\n)*?\\s+tag: \"(?<currentValue>[^\"]+)\""
+        "repository: jkroepke/helm-charts/jmx-exporter\\n(?:.*\\n)*?\\s+tag: \"(?<currentValue>[^\"]+)\""
       ],
       "datasourceTemplate": "github-releases",
       "depNameTemplate": "prometheus/jmx_exporter"

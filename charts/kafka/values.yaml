@@ -587,7 +587,7 @@ jmxExporter:
       # -- The image registry
       registry: ghcr.io
       # -- The image repository
-      repository: jkroepke/helm-charts/jmx-prometheus-javaagent
+      repository: jkroepke/helm-charts/jmx-exporter
       # -- Image tag or digest (`sha256:...`)
       tag: "1.7.0"
       # @schema enum:[Always, IfNotPresent, Never]
