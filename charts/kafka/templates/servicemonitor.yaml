@@ -1,0 +1,58 @@
+{{- if .Values.serviceMonitor.enabled }}
+{{- $components := list }}
+{{- if .Values.jmxExporter.enabled }}
+{{- $components = list "controller" "broker" }}
+{{- end }}
+{{- if .Values.exporter.enabled }}
+{{- $components = append $components "exporter" }}
+{{- end }}
+{{- range $components }}
+{{- $ctx := dict "root" $ "component" . }}
+{{- with $.Values.serviceMonitor }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "kafka.componentName" $ctx }}
+  namespace: {{ include "kafka.namespace" $ }}
+  labels:
+    {{- include "kafka.componentLabels" $ctx | nindent 4 }}
+    {{- with .labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- with .annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  jobLabel: app.kubernetes.io/component
+  namespaceSelector:
+    matchNames:
+      - {{ include "kafka.namespace" $ }}
+  selector:
+    matchLabels:
+      {{- include "kafka.componentSelectorLabels" $ctx | nindent 6 }}
+      {{- if ne $ctx.component "exporter" }}
+      # Only the headless Service has the metrics port, the client Service of the brokers must not match
+      headless: "true"
+      {{- end }}
+  endpoints:
+    - port: metrics
+      path: /metrics
+      {{- with .interval }}
+      interval: {{ . }}
+      {{- end }}
+      {{- with .scrapeTimeout }}
+      scrapeTimeout: {{ . }}
+      {{- end }}
+      {{- with .relabelings }}
+      relabelings:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .metricRelabelings }}
+      metricRelabelings:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

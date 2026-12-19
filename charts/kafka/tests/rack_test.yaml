@@ -1,0 +1,62 @@
+# $schema: https://raw.githubusercontent.com/helm-unittest/helm-unittest/refs/heads/main/schema/helm-testsuite.json
+suite: rack awareness
+templates:
+  - broker/statefulset.yaml
+capabilities:
+  majorVersion: "1"
+  minorVersion: "35"
+tests:
+  - it: should not set a rack by default
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_BROKER_RACK
+          any: true
+
+  - it: should read the rack from the pod topology label and enable the rack-aware replica selector
+    set:
+      rackAwareness.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_BROKER_RACK
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.labels['topology.kubernetes.io/zone']
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_REPLICA_SELECTOR_CLASS
+            value: org.apache.kafka.common.replica.RackAwareReplicaSelector
+
+  - it: should use the region and skip the replica selector
+    set:
+      rackAwareness:
+        enabled: true
+        topologyKey: topology.kubernetes.io/region
+        replicaSelector: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_BROKER_RACK
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.labels['topology.kubernetes.io/region']
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_REPLICA_SELECTOR_CLASS
+          any: true
+
+  - it: should fail before Kubernetes 1.35
+    capabilities:
+      majorVersion: "1"
+      minorVersion: "34"
+    set:
+      rackAwareness.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: rackAwareness needs Kubernetes 1.35

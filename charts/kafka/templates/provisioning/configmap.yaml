@@ -1,0 +1,23 @@
+{{- if and .Values.acls (not .Values.authorization.enabled) }}
+{{- fail "acls needs authorization.enabled" }}
+{{- end }}
+{{- include "kafka.validateKeys" (dict "items" .Values.topics "allowed" (list "name" "partitions" "replicationFactor" "config") "path" "topics") }}
+{{- include "kafka.validateKeys" (dict "items" .Values.acls "allowed" (list "principal" "resourceType" "name" "patternType" "operations" "permission" "host") "path" "acls") }}
+{{- range $i, $acl := .Values.acls }}
+{{- if and (ne $acl.resourceType "cluster") (not $acl.name) }}
+{{- fail (printf "acls[%d]: name is required for resourceType %s, use \"*\" for all" $i $acl.resourceType) }}
+{{- end }}
+{{- end }}
+{{- if include "kafka.provisioningEnabled" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kafka.componentName" (dict "root" . "component" "provisioning") }}
+  namespace: {{ include "kafka.namespace" . }}
+  labels:
+    {{- include "kafka.componentLabels" (dict "root" . "component" "provisioning") | nindent 4 }}
+data:
+  {{- (.Files.Glob "files/provisioning.sh").AsConfig | nindent 2 }}
+  plan.sh: |
+    {{- include "kafka.provisioningPlan" . | trim | nindent 4 }}
+{{- end }}

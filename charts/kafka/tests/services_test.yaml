@@ -1,0 +1,114 @@
+# $schema: https://raw.githubusercontent.com/helm-unittest/helm-unittest/refs/heads/main/schema/helm-testsuite.json
+suite: services
+templates:
+  - broker/service.yaml
+  - broker/service-headless.yaml
+  - controller/service-headless.yaml
+tests:
+  - it: should render the client bootstrap service
+    template: broker/service.yaml
+    set:
+      broker.service:
+        annotations:
+          a: b
+        labels:
+          c: d
+    asserts:
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-kafka
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.ports
+          value:
+            - name: client
+              port: 9092
+              targetPort: client
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: broker
+      - equal:
+          path: metadata.annotations.a
+          value: b
+      - equal:
+          path: metadata.labels.c
+          value: d
+
+  - it: should render headless services that publish not ready pods
+    asserts:
+      - template: broker/service-headless.yaml
+        equal:
+          path: metadata.name
+          value: RELEASE-NAME-kafka-broker-headless
+      - template: controller/service-headless.yaml
+        equal:
+          path: metadata.name
+          value: RELEASE-NAME-kafka-controller-headless
+      - template: controller/service-headless.yaml
+        equal:
+          path: spec.clusterIP
+          value: None
+      - template: controller/service-headless.yaml
+        equal:
+          path: spec.publishNotReadyAddresses
+          value: true
+      - template: controller/service-headless.yaml
+        equal:
+          path: spec.ports
+          value:
+            - name: controller
+              port: 9093
+              targetPort: controller
+      - template: broker/service-headless.yaml
+        equal:
+          path: spec.ports
+          value:
+            - name: client
+              port: 9092
+              targetPort: client
+            - name: internal
+              port: 9094
+              targetPort: internal
+
+  - it: should add the metrics port to headless services with the JMX exporter
+    set:
+      jmxExporter.enabled: true
+    asserts:
+      - template: broker/service-headless.yaml
+        contains:
+          path: spec.ports
+          content:
+            name: metrics
+            port: 5556
+            targetPort: metrics
+      - template: controller/service-headless.yaml
+        contains:
+          path: spec.ports
+          content:
+            name: metrics
+            port: 5556
+            targetPort: metrics
+
+  - it: should shorten long names so the headless service name fits 63 characters
+    template: controller/service-headless.yaml
+    set:
+      fullnameOverride: a-very-long-release-name-that-goes-on-and-on-and-on-forever
+    asserts:
+      - equal:
+          path: metadata.name
+          value: a-very-long-release-name-that-goes-on-and-controller-headless
+
+  - it: should label only the headless Services for the ServiceMonitor selector
+    set:
+      jmxExporter.enabled: true
+      exporter.enabled: false
+    asserts:
+      - template: broker/service-headless.yaml
+        equal:
+          path: metadata.labels.headless
+          value: "true"
+      - template: broker/service.yaml
+        notExists:
+          path: metadata.labels.headless

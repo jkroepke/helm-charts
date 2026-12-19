@@ -1,0 +1,690 @@
+# $schema: https://raw.githubusercontent.com/helm-unittest/helm-unittest/refs/heads/main/schema/helm-testsuite.json
+suite: statefulsets
+templates:
+  - broker/statefulset.yaml
+  - controller/statefulset.yaml
+chart:
+  appVersion: 0.0.0
+tests:
+  - it: should derive a stable cluster ID from namespace and fullname
+    asserts:
+      - template: broker/statefulset.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CLUSTER_ID
+            value: NDA0Njk2YjU5MmRiMzU3ZA
+      - template: controller/statefulset.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CLUSTER_ID
+            value: NDA0Njk2YjU5MmRiMzU3ZA
+
+  - it: should use the configured cluster ID
+    template: controller/statefulset.yaml
+    set:
+      clusterID: MkU3OEVBNTcwNTJENDM2Qk
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CLUSTER_ID
+            value: MkU3OEVBNTcwNTJENDM2Qk
+
+  - it: should name and label the StatefulSets by role
+    asserts:
+      - template: broker/statefulset.yaml
+        equal:
+          path: metadata.name
+          value: RELEASE-NAME-kafka-broker
+      - template: broker/statefulset.yaml
+        equal:
+          path: spec.serviceName
+          value: RELEASE-NAME-kafka-broker-headless
+      - template: broker/statefulset.yaml
+        equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: kafka
+            app.kubernetes.io/instance: RELEASE-NAME
+            app.kubernetes.io/component: broker
+      - template: controller/statefulset.yaml
+        equal:
+          path: metadata.name
+          value: RELEASE-NAME-kafka-controller
+      - template: controller/statefulset.yaml
+        equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: controller
+
+  - it: should use the appVersion as image tag and version label
+    template: broker/statefulset.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/apache/kafka:0.0.0
+      - equal:
+          path: metadata.labels["app.kubernetes.io/version"]
+          value: 0.0.0
+
+  - it: should accept an image digest
+    template: broker/statefulset.yaml
+    set:
+      image.tag: sha256:abc
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/apache/kafka@sha256:abc
+
+  - it: should honour fullnameOverride, namespaceOverride and extraLabels
+    template: broker/statefulset.yaml
+    set:
+      fullnameOverride: queue
+      namespaceOverride: messaging
+      extraLabels:
+        team: platform
+    asserts:
+      - equal:
+          path: metadata.name
+          value: queue-broker
+      - equal:
+          path: metadata.namespace
+          value: messaging
+      - equal:
+          path: spec.template.metadata.labels.team
+          value: platform
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_CONTROLLER_QUORUM_VOTERS
+            value: 0@queue-controller-0.queue-controller-headless.messaging.svc.cluster.local:9093,1@queue-controller-1.queue-controller-headless.messaging.svc.cluster.local:9093,2@queue-controller-2.queue-controller-headless.messaging.svc.cluster.local:9093
+
+  - it: should honour nameOverride
+    template: controller/statefulset.yaml
+    set:
+      nameOverride: queue
+    asserts:
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-queue-controller
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/name"]
+          value: queue
+
+  - it: should configure brokers
+    template: broker/statefulset.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_PROCESS_ROLES
+            value: broker
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_NODE_ID
+            value: 100$(POD_INDEX)
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_LISTENERS
+            value: CLIENT://:9092,INTERNAL://:9094
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_ADVERTISED_LISTENERS
+            value: CLIENT://$(POD_NAME).RELEASE-NAME-kafka-broker-headless.NAMESPACE.svc.cluster.local:9092,INTERNAL://$(POD_NAME).RELEASE-NAME-kafka-broker-headless.NAMESPACE.svc.cluster.local:9094
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_INTER_BROKER_LISTENER_NAME
+            value: INTERNAL
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_LOG_DIRS
+            value: /var/lib/kafka/data/logs
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
+            value: CLIENT:PLAINTEXT,INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_DEFAULT_REPLICATION_FACTOR
+            value: "3"
+      - equal:
+          path: spec.template.spec.containers[0].env[0]
+          value:
+            name: POD_NAME
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.name
+      - equal:
+          path: spec.template.spec.containers[0].env[1]
+          value:
+            name: POD_INDEX
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.labels['apps.kubernetes.io/pod-index']
+
+  - it: should configure controllers
+    template: controller/statefulset.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_PROCESS_ROLES
+            value: controller
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_NODE_ID
+            value: $(POD_INDEX)
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_LISTENERS
+            value: CONTROLLER://:9093
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_DEFAULT_REPLICATION_FACTOR
+            value: "3"
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: KAFKA_ADVERTISED_LISTENERS
+      - equal:
+          path: spec.template.spec.containers[0].ports
+          value:
+            - name: controller
+              containerPort: 9093
+              protocol: TCP
+
+  - it: should derive replication factors from the broker count
+    set:
+      broker.replicas: 1
+    asserts:
+      - template: controller/statefulset.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_DEFAULT_REPLICATION_FACTOR
+            value: "1"
+      - template: broker/statefulset.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR
+            value: "1"
+      - template: broker/statefulset.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_MIN_INSYNC_REPLICAS
+            value: "1"
+
+  - it: should cap replication factors at 3
+    template: broker/statefulset.yaml
+    set:
+      broker.replicas: 6
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR
+            value: "3"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR
+            value: "2"
+
+  - it: should render configuration with role configuration taking precedence
+    template: broker/statefulset.yaml
+    set:
+      configuration:
+        log.retention.hours: 2
+        min.insync.replicas: 1
+        message.max.bytes: 10485760
+        log.cleaner.min.cleanable.ratio: 0.25
+      broker:
+        configuration:
+          log.retention.hours: 4
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_LOG_RETENTION_HOURS
+            value: "4"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_MIN_INSYNC_REPLICAS
+            value: "1"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_MESSAGE_MAX_BYTES
+            value: "10485760"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_LOG_CLEANER_MIN_CLEANABLE_RATIO
+            value: "0.25"
+
+  - it: should not leak role configuration into the other role
+    template: controller/statefulset.yaml
+    set:
+      broker:
+        configuration:
+          log.retention.hours: 4
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: KAFKA_LOG_RETENTION_HOURS
+
+  - it: should escape underscores and dashes in property names like the image expects
+    template: broker/statefulset.yaml
+    set:
+      configuration:
+        sasl.oauthbearer.jwks_endpoint.url: x
+        some-dashed.key: y
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SASL_OAUTHBEARER_JWKS__ENDPOINT_URL
+            value: x
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SOME___DASHED_KEY
+            value: y
+
+  - it: should allow overriding chart defaults through configuration
+    template: broker/statefulset.yaml
+    set:
+      configuration:
+        log.dirs: /var/lib/kafka/data/custom
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_LOG_DIRS
+            value: /var/lib/kafka/data/custom
+
+  - it: should render heap options and extra env
+    template: broker/statefulset.yaml
+    set:
+      extraEnv:
+        - name: GLOBAL
+          value: "1"
+      broker:
+        heapOpts: -Xmx1g
+        extraEnv:
+          - name: ROLE
+            value: "2"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_HEAP_OPTS
+            value: -Xmx1g
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GLOBAL
+            value: "1"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ROLE
+            value: "2"
+
+  - it: should render resources and probes per role
+    template: broker/statefulset.yaml
+    set:
+      broker:
+        resources:
+          requests:
+            cpu: "1"
+        readinessProbe: null
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: "1"
+              memory: 2Gi
+            limits:
+              memory: 2Gi
+      - notExists:
+          path: spec.template.spec.containers[0].readinessProbe
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.tcpSocket.port
+          value: client
+
+  - it: should spread pods with a soft anti-affinity by default
+    template: controller/statefulset.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution[0].podAffinityTerm
+          value:
+            topologyKey: kubernetes.io/hostname
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: kafka
+                app.kubernetes.io/instance: RELEASE-NAME
+                app.kubernetes.io/component: controller
+
+  - it: should support a hard anti-affinity
+    template: broker/statefulset.yaml
+    set:
+      broker.podAntiAffinity: hard
+    asserts:
+      - equal:
+          path: spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].topologyKey
+          value: kubernetes.io/hostname
+      - notExists:
+          path: spec.template.spec.affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution
+
+  - it: should let affinity replace the preset and drop it when empty
+    template: broker/statefulset.yaml
+    set:
+      broker.affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: role
+                    operator: In
+                    values: [kafka]
+    asserts:
+      - notExists:
+          path: spec.template.spec.affinity.podAntiAffinity
+      - exists:
+          path: spec.template.spec.affinity.nodeAffinity
+
+  - it: should omit affinity without preset
+    template: broker/statefulset.yaml
+    set:
+      broker.podAntiAffinity: ""
+    asserts:
+      - notExists:
+          path: spec.template.spec.affinity
+
+  - it: should render scheduling settings
+    template: broker/statefulset.yaml
+    set:
+      broker:
+        nodeSelector:
+          role: kafka
+        tolerations:
+          - key: stateful
+            operator: Equal
+            value: "true"
+            effect: NoSchedule
+        priorityClassName: high
+        topologySpreadConstraints:
+          - maxSkew: 1
+            topologyKey: topology.kubernetes.io/zone
+            whenUnsatisfiable: ScheduleAnyway
+    asserts:
+      - equal:
+          path: spec.template.spec.nodeSelector
+          value:
+            role: kafka
+      - equal:
+          path: spec.template.spec.tolerations[0].key
+          value: stateful
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: high
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0]
+          value:
+            maxSkew: 1
+            topologyKey: topology.kubernetes.io/zone
+            whenUnsatisfiable: ScheduleAnyway
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: kafka
+                app.kubernetes.io/instance: RELEASE-NAME
+                app.kubernetes.io/component: broker
+
+  - it: should render the volume claim template
+    template: broker/statefulset.yaml
+    set:
+      broker.persistence:
+        size: 100Gi
+        storageClassName: fast
+        retentionPolicy:
+          whenDeleted: Delete
+    asserts:
+      - equal:
+          path: spec.volumeClaimTemplates[0].spec.resources.requests.storage
+          value: 100Gi
+      - equal:
+          path: spec.volumeClaimTemplates[0].spec.storageClassName
+          value: fast
+      - equal:
+          path: spec.persistentVolumeClaimRetentionPolicy.whenDeleted
+          value: Delete
+
+  - it: should not set a storage class by default
+    template: controller/statefulset.yaml
+    asserts:
+      - notExists:
+          path: spec.volumeClaimTemplates[0].spec.storageClassName
+      - equal:
+          path: spec.volumeClaimTemplates[0].spec.resources.requests.storage
+          value: 2Gi
+
+  - it: should render image pull secrets and service account
+    template: broker/statefulset.yaml
+    set:
+      imagePullSecrets:
+        - name: registry
+    asserts:
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: registry
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: RELEASE-NAME-kafka
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+
+  - it: should configure TLS
+    template: broker/statefulset.yaml
+    set:
+      tls.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
+            value: CLIENT:SSL,INTERNAL:SSL,CONTROLLER:SSL
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SSL_KEYSTORE_LOCATION
+            value: /etc/kafka/tls/keystore.p12
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SSL_CLIENT_AUTH
+            value: required
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SSL_PRINCIPAL_MAPPING_RULES
+            value: RULE:^CN=([^,]+).*$/$1/,DEFAULT
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SSL_KEYSTORE_PASSWORD
+            value: changeit
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tls
+            secret:
+              secretName: RELEASE-NAME-kafka-broker-tls
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: tls
+            mountPath: /etc/kafka/tls
+            readOnly: true
+
+  - it: should not render JMX settings by default
+    template: broker/statefulset.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.initContainers
+      - notExists:
+          path: spec.template.spec.containers[0].args
+      - notExists:
+          path: spec.template.metadata.annotations["checksum/jmx-exporter-config"]
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value:
+            tcpSocket:
+              port: client
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 360
+
+  - it: should load the JMX exporter as Java agent into the Kafka server only
+    template: controller/statefulset.yaml
+    set:
+      jmxExporter.enabled: true
+      jmxExporter.agent.image.registry: registry.example.com
+      jmxExporter.agent.image.repository: jmx-agent
+      jmxExporter.agent.image.tag: 0.0.0
+      jmxExporter.agent.path: agent/agent.jar
+    asserts:
+      - notExists:
+          path: spec.template.spec.initContainers
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: jmx-exporter
+            image:
+              reference: registry.example.com/jmx-agent:0.0.0
+              pullPolicy: IfNotPresent
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: jmx-exporter
+            mountPath: /opt/jmx-exporter
+            readOnly: true
+      - lengthEqual:
+          path: spec.template.spec.containers
+          count: 1
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - /etc/kafka/docker/run
+            - KAFKA_OPTS=-javaagent:/opt/jmx-exporter/agent/agent.jar=5556:/etc/jmx-exporter/config.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: KAFKA_OPTS
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: metrics
+            containerPort: 5556
+            protocol: TCP
+      - exists:
+          path: spec.template.metadata.annotations["checksum/jmx-exporter-config"]
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: jmx-exporter-config
+            configMap:
+              name: RELEASE-NAME-kafka-jmx-exporter
+
+  - it: should wait for the broker to catch up with its replicas in the startup probe
+    template: broker/statefulset.yaml
+    set:
+      jmxExporter.enabled: true
+      broker.startupProbeCatchUp.maxLag: 100
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].startupProbe.exec.command[2]
+          pattern: 'kafka_server_kafkaserver_brokerstate .*replicafetchermanager_maxlag.*s==3 && l!="" && l<=100'
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.failureThreshold
+          value: 360
+
+  - it: should keep a startup probe with its own handler
+    template: broker/statefulset.yaml
+    set:
+      jmxExporter.enabled: true
+      broker.startupProbe:
+        httpGet:
+          path: /ready
+          port: 8080
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value:
+            httpGet:
+              path: /ready
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 360
+
+
+  - it: should copy the agent with an init container when image volumes are not used
+    set:
+      jmxExporter.enabled: true
+      jmxExporter.ociMount: false
+      jmxExporter.agent.image.registry: registry.example.com
+      jmxExporter.agent.image.repository: jmx-agent
+      jmxExporter.agent.image.tag: 0.0.0
+      jmxExporter.agent.path: /agent/agent.jar
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: jmx-exporter-agent
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: registry.example.com/jmx-agent:0.0.0
+      - equal:
+          path: spec.template.spec.initContainers[0].command
+          value: [/bin/cp, /agent/agent.jar, /opt/jmx-exporter/jmx_prometheus_javaagent.jar]
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: jmx-exporter
+            emptyDir: {}
+      - equal:
+          path: spec.template.spec.containers[0].args[1]
+          value: KAFKA_OPTS=-javaagent:/opt/jmx-exporter/jmx_prometheus_javaagent.jar=5556:/etc/jmx-exporter/config.yaml
+
+  - it: should check only the client port with the catch-up check disabled
+    template: broker/statefulset.yaml
+    set:
+      jmxExporter.enabled: true
+      broker.startupProbeCatchUp.enabled: false
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.tcpSocket.port
+          value: client
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe.exec

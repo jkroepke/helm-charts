@@ -1,0 +1,241 @@
+# $schema: https://raw.githubusercontent.com/helm-unittest/helm-unittest/refs/heads/main/schema/helm-testsuite.json
+suite: provisioning (topics, ACLs, users)
+templates:
+  - provisioning/configmap.yaml
+  - provisioning/job.yaml
+  - certificates.yaml
+  - broker/statefulset.yaml
+  - controller/statefulset.yaml
+tests:
+  - it: should not render the Job without topics and ACLs
+    templates:
+      - provisioning/configmap.yaml
+      - provisioning/job.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: should render topics into the script, shell-quoted and with lists in brackets
+    template: provisioning/configmap.yaml
+    set:
+      topics:
+        - name: orders
+          partitions: 6
+          config:
+            cleanup.policy: compact,delete
+            retention.ms: 604800000
+        - name: logs.app
+          replicationFactor: 2
+    asserts:
+      - matchRegex:
+          path: data["plan.sh"]
+          pattern: "ensure_topic 'orders' '6' '' 'cleanup.policy=\\[compact,delete\\]' 'retention.ms=604800000'\n"
+      - matchRegex:
+          path: data["plan.sh"]
+          pattern: "ensure_topic 'logs.app' '' '2'\n"
+      - notMatchRegex:
+          path: data["plan.sh"]
+          pattern: "\nadd_acl "
+      - notMatchRegex:
+          path: data["plan.sh"]
+          pattern: "command-config"
+
+  - it: should reject topic names Kafka does not allow
+    template: provisioning/configmap.yaml
+    set:
+      topics:
+        - name: "it's"
+    asserts:
+      - failedTemplate: {}
+
+  - it: should name the Job after its content and use the JVM image also with kafka-native
+    template: provisioning/job.yaml
+    set:
+      image.repository: apache/kafka-native
+      topics:
+        - name: orders
+    chart:
+      appVersion: 4.4.0
+    asserts:
+      - matchRegex:
+          path: metadata.name
+          pattern: ^RELEASE-NAME-kafka-provisioning-[0-9a-f]{8}$
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/apache/kafka:4.4.0
+      - notExists:
+          path: spec.ttlSecondsAfterFinished
+      - equal:
+          path: spec.template.spec.restartPolicy
+          value: Never
+
+  - it: should fail on ACLs without authorization
+    template: provisioning/configmap.yaml
+    set:
+      acls:
+        - principal: User:app-a
+          resourceType: topic
+          name: orders
+          operations: [Read]
+    asserts:
+      - failedTemplate:
+          errorPattern: acls needs authorization.enabled
+
+  - it: should fail on authorization without TLS client authentication
+    template: controller/statefulset.yaml
+    set:
+      authorization.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: authorization.enabled needs tls.enabled and tls.clientAuth=required
+
+  - it: should enable the authorizer with the chart principals as super users
+    templates:
+      - broker/statefulset.yaml
+      - controller/statefulset.yaml
+    set:
+      tls.enabled: true
+      authorization:
+        enabled: true
+        superUsers: [User:ops]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_AUTHORIZER_CLASS_NAME
+            value: org.apache.kafka.metadata.authorizer.StandardAuthorizer
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SUPER_USERS
+            value: User:RELEASE-NAME-kafka-broker;User:RELEASE-NAME-kafka-controller;User:RELEASE-NAME-kafka-admin;User:ops
+
+  - it: should render ACLs and read-only ACLs for the exporter, connecting with the admin certificate
+    set:
+      tls.enabled: true
+      authorization.enabled: true
+      acls:
+        - principal: User:app-a
+          resourceType: group
+          name: app-a-
+          patternType: prefixed
+          operations: [Read, Describe]
+        - principal: User:app-b
+          resourceType: cluster
+          permission: deny
+          host: 10.0.0.1
+          operations: [IdempotentWrite]
+    asserts:
+      - template: provisioning/configmap.yaml
+        matchRegex:
+          path: data["plan.sh"]
+          pattern: "add_acl allow 'User:RELEASE-NAME-kafka-exporter' '\\*' literal group '\\*' Describe\n"
+      - template: provisioning/configmap.yaml
+        matchRegex:
+          path: data["plan.sh"]
+          pattern: "add_acl allow 'User:app-a' '\\*' prefixed group 'app-a-' Read Describe\n"
+      - template: provisioning/configmap.yaml
+        matchRegex:
+          path: data["plan.sh"]
+          pattern: "add_acl deny 'User:app-b' '10.0.0.1' literal cluster 'kafka-cluster' IdempotentWrite\n"
+      - template: provisioning/job.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TLS_ENABLED
+            value: "true"
+      - template: provisioning/job.yaml
+        contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tls
+            secret:
+              secretName: RELEASE-NAME-kafka-admin-tls
+      - template: certificates.yaml
+        documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-kafka-admin
+        equal:
+          path: spec.usages
+          value: [client auth]
+
+  - it: should issue client certificates for users
+    template: certificates.yaml
+    set:
+      tls.enabled: true
+      users:
+        - name: app-a
+        - name: app-b
+          secretName: app-b-kafka
+    asserts:
+      - documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-kafka-user-app-a
+        equal:
+          path: spec.commonName
+          value: app-a
+      - documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-kafka-user-app-a
+        equal:
+          path: spec.secretName
+          value: RELEASE-NAME-kafka-user-app-a
+      - documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-kafka-user-app-b
+        equal:
+          path: spec.secretName
+          value: app-b-kafka
+      - documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-kafka-user-app-b
+        equal:
+          path: spec.keystores.pkcs12.profile
+          value: Modern2023
+
+  - it: should fail on users without TLS
+    template: certificates.yaml
+    set:
+      users:
+        - name: app-a
+    asserts:
+      - failedTemplate:
+          errorPattern: users needs tls.enabled
+
+  - it: should fail on unknown keys, e.g. a typo in an ACL
+    template: provisioning/configmap.yaml
+    set:
+      tls.enabled: true
+      authorization.enabled: true
+      acls:
+        - principal: User:app-a
+          resourceType: topic
+          resourceName: orders
+          operations: [Read]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'acls\[0\]: unknown key "resourceName"'
+
+  - it: should require the name of non-cluster ACLs
+    template: provisioning/configmap.yaml
+    set:
+      tls.enabled: true
+      authorization.enabled: true
+      acls:
+        - principal: User:app-a
+          resourceType: group
+          operations: [Read]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'acls\[0\]: name is required for resourceType group'
+
+  - it: should fail on unknown keys of topics and users
+    template: certificates.yaml
+    set:
+      tls.enabled: true
+      users:
+        - name: app-a
+          secret: x
+    asserts:
+      - failedTemplate:
+          errorPattern: 'users\[0\]: unknown key "secret"'

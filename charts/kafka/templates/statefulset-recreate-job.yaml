@@ -1,0 +1,140 @@
+{{- /*
+Resizes the volumes of a role when persistence.size changes, like the statefulSetRecreateJob of the Loki chart:
+volumeClaimTemplates are immutable, so the Job patches the PVCs and deletes the StatefulSet without its pods.
+*/}}
+{{- range $component := list "controller" "broker" }}
+{{- $values := index $.Values $component }}
+{{- if $values.statefulSetRecreateJob.enabled }}
+{{- $ctx := dict "root" $ "component" $component }}
+{{- $name := include "kafka.componentName" $ctx }}
+{{- $ns := include "kafka.namespace" $ }}
+{{- $current := lookup "apps/v1" "StatefulSet" $ns $name }}
+{{- $currentSize := "" }}
+{{- range dig "spec" "volumeClaimTemplates" (list) $current }}
+{{- if eq .metadata.name "data" }}
+{{- $currentSize = .spec.resources.requests.storage }}
+{{- end }}
+{{- end }}
+{{- if and $currentSize (ne (toString $currentSize) (toString $values.persistence.size)) }}
+{{- $jobName := printf "%s-recreate" $name }}
+{{- $replicas := int (dig "spec" "replicas" $values.replicas $current) }}
+{{- $hook := dict "helm.sh/hook" "pre-upgrade" "helm.sh/hook-weight" "-10" "helm.sh/hook-delete-policy" "before-hook-creation,hook-succeeded" }}
+{{- $image := $.Values.statefulSetRecreateJob.image }}
+{{- $image = merge (dict "tag" ($image.tag | default (regexFind "^v[0-9]+\\.[0-9]+\\.[0-9]+" $.Capabilities.KubeVersion.Version))) $image }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $jobName }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "kafka.componentLabels" (dict "root" $ "component" (printf "%s-recreate" $component)) | nindent 4 }}
+  annotations:
+    {{- toYaml $hook | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $jobName }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "kafka.componentLabels" (dict "root" $ "component" (printf "%s-recreate" $component)) | nindent 4 }}
+  annotations:
+    {{- toYaml $hook | nindent 4 }}
+rules:
+  - apiGroups: [apps]
+    resources: [statefulsets]
+    resourceNames: [{{ $name }}]
+    verbs: [get, list, watch, delete]
+  {{- if $.Values.statefulSetRecreateJob.patchPVC }}
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    resourceNames:
+      {{- range $i := until $replicas }}
+      - {{ printf "data-%s-%d" $name $i }}
+      {{- end }}
+    verbs: [get, patch]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $jobName }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "kafka.componentLabels" (dict "root" $ "component" (printf "%s-recreate" $component)) | nindent 4 }}
+  annotations:
+    {{- toYaml $hook | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $jobName }}
+    namespace: {{ $ns }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $jobName }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $jobName }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "kafka.componentLabels" (dict "root" $ "component" (printf "%s-recreate" $component)) | nindent 4 }}
+  annotations:
+    {{- toYaml (set (deepCopy $hook) "helm.sh/hook-weight" "-5") | nindent 4 }}
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        {{- include "kafka.componentPodLabels" (dict "root" $ "component" (printf "%s-recreate" $component)) | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ $jobName }}
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $.Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if $.Values.statefulSetRecreateJob.patchPVC }}
+      initContainers:
+        {{- range $i := until $replicas }}
+        - name: {{ printf "patch-pvc-%d" $i }}
+          image: {{ include "kafka.image" (dict "image" $image) | quote }}
+          imagePullPolicy: {{ $image.pullPolicy }}
+          args:
+            - patch
+            - pvc
+            - --namespace={{ $ns }}
+            - {{ printf "data-%s-%d" $name $i }}
+            - --type=merge
+            - {{ printf "--patch={\"spec\":{\"resources\":{\"requests\":{\"storage\":\"%s\"}}}}" (toString $values.persistence.size) | quote }}
+          {{- with $.Values.containerSecurityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: recreate
+          image: {{ include "kafka.image" (dict "image" $image) | quote }}
+          imagePullPolicy: {{ $image.pullPolicy }}
+          args:
+            - delete
+            - statefulset
+            - --namespace={{ $ns }}
+            - --cascade=orphan
+            - --wait=true
+            - --ignore-not-found=true
+            - {{ $name }}
+          {{- with $.Values.containerSecurityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

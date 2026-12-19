@@ -1,0 +1,11 @@
+{{- if and .Values.tls.enabled .Values.tls.reloader.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kafka.componentName" (dict "root" . "component" "tls-reloader") }}
+  namespace: {{ include "kafka.namespace" . }}
+  labels:
+    {{- include "kafka.componentLabels" (dict "root" . "component" "tls-reloader") | nindent 4 }}
+data:
+  {{- (.Files.Glob "files/tls-reloader.sh").AsConfig | nindent 2 }}
+{{- end }}

@@ -1,0 +1,21 @@
+Configuration:
+  Appenders:
+    Console:
+      name: STDOUT
+      PatternLayout:
+        pattern: "[%d] %p %m (%c)%n"
+  Loggers:
+    Root:
+      level: {{ .Values.logging.level }}
+      AppenderRef:
+        - ref: STDOUT
+    Logger:
+      {{- range $name, $level := merge (dict) .Values.logging.loggers (dict
+        "kafka.request.logger" "WARN"
+        "kafka.network.RequestChannel$" "WARN"
+        "kafka.authorizer.logger" "INFO"
+        "state.change.logger" "INFO"
+      ) }}
+      - name: {{ $name | quote }}
+        level: {{ $level }}
+      {{- end }}

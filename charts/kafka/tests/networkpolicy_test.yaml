@@ -1,0 +1,75 @@
+# $schema: https://raw.githubusercontent.com/helm-unittest/helm-unittest/refs/heads/main/schema/helm-testsuite.json
+suite: network policies
+templates:
+  - networkpolicy.yaml
+tests:
+  - it: should not render NetworkPolicies by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: should open the controller port only to controllers and brokers
+    set:
+      networkPolicy.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 3
+      - documentIndex: 0
+        equal:
+          path: spec.ingress[0].ports[0].port
+          value: 9093
+      - documentIndex: 0
+        equal:
+          path: spec.ingress[0].from[1].podSelector.matchLabels["app.kubernetes.io/component"]
+          value: broker
+      - documentIndex: 0
+        lengthEqual:
+          path: spec.ingress
+          count: 1
+
+  - it: should keep the client port open without clientPeers, and the inter-broker port for brokers only
+    set:
+      networkPolicy.enabled: true
+    asserts:
+      - documentIndex: 1
+        equal:
+          path: spec.ingress[0].from[0].podSelector.matchLabels["app.kubernetes.io/component"]
+          value: broker
+      - documentIndex: 1
+        equal:
+          path: spec.ingress[1].ports[0].port
+          value: 9092
+      - documentIndex: 1
+        notExists:
+          path: spec.ingress[1].from
+
+  - it: should restrict clients to clientPeers plus exporter and provisioning Job, and metrics to metricsPeers
+    set:
+      networkPolicy:
+        enabled: true
+        clientPeers:
+          - namespaceSelector:
+              matchLabels:
+                team: a
+        metricsPeers:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: monitoring
+      jmxExporter.enabled: true
+    asserts:
+      - documentIndex: 1
+        equal:
+          path: spec.ingress[1].from[0].namespaceSelector.matchLabels.team
+          value: a
+      - documentIndex: 1
+        equal:
+          path: spec.ingress[1].from[2].podSelector.matchLabels["app.kubernetes.io/component"]
+          value: provisioning
+      - documentIndex: 1
+        equal:
+          path: spec.ingress[2].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          value: monitoring
+      - documentIndex: 2
+        equal:
+          path: spec.ingress[0].ports[0].port
+          value: 9308
