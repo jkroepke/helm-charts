@@ -44,7 +44,8 @@ ensure_topic() {
     [[ -n "$partitions" ]] && create+=(--partitions "$partitions")
     [[ -n "$rf" ]] && create+=(--replication-factor "$rf")
     "$BIN/kafka-topics.sh" "${ARGS[@]}" "${create[@]}" || {
-      FAILED=1; return
+      FAILED=1
+      return
     }
   else
     current=$(sed -nE 's/.*PartitionCount: ([0-9]+).*/\1/p' <<<"$summary")

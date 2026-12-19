@@ -26,7 +26,9 @@ for listener in "${LISTENERS[@]}"; do
   configs+=",listener.name.${listener}.ssl.truststore.location=${TLS}/truststore.p12"
 done
 
-checksum() { cat "${TLS}/keystore.p12" "${TLS}/truststore.p12" | sha256sum; }
+checksum() {
+  cat "${TLS}/keystore.p12" "${TLS}/truststore.p12" | sha256sum
+}
 
 # PID 1 gets no default signal handlers: exit on SIGTERM instead of holding up the pod shutdown
 trap 'exit 0' TERM INT
