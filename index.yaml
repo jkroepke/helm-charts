@@ -1149,6 +1149,35 @@ entries:
     urls:
     - https://github.com/jkroepke/helm-charts/releases/download/github-runner-agent-1.1.1/github-runner-agent-1.1.1.tgz
     version: 1.1.1
+  kafka:
+  - annotations:
+      artifacthub.io/license: Apache-2.0
+    apiVersion: v2
+    appVersion: 4.4.0
+    created: "2026-12-19T20:39:13.712379751Z"
+    description: Apache Kafka in KRaft mode with dedicated controller and broker StatefulSets
+    digest: d442e10d107e466f946b8441d5a33c57e1ee63b0370165a12c986e7e9eb66e7a
+    home: https://kafka.apache.org/
+    icon: https://kafka.apache.org/images/apache-kafka.png
+    keywords:
+    - kafka
+    - kraft
+    - streaming
+    - messaging
+    kubeVersion: '>=1.29.0-0'
+    maintainers:
+    - email: github@jkroepke.de
+      name: jkroepke
+      url: https://github.com/jkroepke
+    name: kafka
+    sources:
+    - https://github.com/jkroepke/helm-charts/tree/main/charts/kafka
+    - https://github.com/apache/kafka
+    - https://github.com/danielqsj/kafka_exporter
+    type: application
+    urls:
+    - https://github.com/jkroepke/helm-charts/releases/download/kafka-1.0.0/kafka-1.0.0.tgz
+    version: 1.0.0
   keycloak-config-cli:
   - apiVersion: v2
     appVersion: 6.0.1
@@ -1727,4 +1756,4 @@ entries:
     urls:
     - https://github.com/jkroepke/helm-charts/releases/download/values-1.0.0/values-1.0.0.tgz
     version: 1.0.0
-generated: "2026-11-29T15:14:57.77469629Z"
+generated: "2026-12-19T20:39:13.712520001Z"
