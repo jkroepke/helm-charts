@@ -27,7 +27,7 @@ jobs:
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           # renovate: github=helm/helm
-          version: v4.3.2
+          version: v4.3.3
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -122,7 +122,7 @@ jobs:
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           # renovate: github=helm/helm
-          version: v4.3.2
+          version: v4.3.3
 
       - name: install helm diff plugin
         run: helm plugin install https://github.com/databus23/helm-diff --version 3.15.4 --verify=false
@@ -164,12 +164,16 @@ jobs:
           # dirname twice: charts/<chart>/ci -> charts/<chart>, basename -> <chart>
           chart="$(basename "$(dirname "$(dirname "$value_file")")")"
 
-          # install current target chart into cluster so helm diff has a baseline
-          helm upgrade -i "$chart" "./target/charts/$chart" \
-            --create-namespace \
-            --namespace "$chart" \
-            --wait \
-            --values "$value_file"
+          # install current target chart into cluster so helm diff has a baseline.
+          # Skip when the chart or value file does not exist on the target branch yet
+          # (e.g. a new chart); helm diff then runs with --allow-unreleased.
+          if [[ -f "./target/$value_file" ]]; then
+            helm upgrade -i "$chart" "./target/charts/$chart" \
+              --create-namespace \
+              --namespace "$chart" \
+              --wait \
+              --values "./target/$value_file"
+          fi
 
           {
             printf '```diff\n'
@@ -179,6 +183,7 @@ jobs:
               --normalize-manifests \
               --reset-values \
               --no-color \
+              --allow-unreleased \
               -C 5 \
               --suppress-output-line-regex="helm.sh/chart:" \
               --suppress-output-line-regex="chart:" \
