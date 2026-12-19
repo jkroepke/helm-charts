@@ -296,7 +296,7 @@ metadata:
   labels:
     {{- include "kafka.componentPodLabels" $ctx | nindent 4 }}
   annotations:
-    checksum/script: {{ tpl (.Files.Get "files/provisioning.sh") . | sha256sum }}
+    checksum/script: {{ print (.Files.Get "files/provisioning.sh") (include "kafka.provisioningPlan" .) | sha256sum }}
     {{- with $values.podAnnotations }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
@@ -322,13 +322,19 @@ spec:
       imagePullPolicy: {{ $values.image.pullPolicy }}
       command: [/bin/bash, /etc/kafka-provisioning/provisioning.sh]
       env:
-        # The CLI tools start a JVM per call, optimize for startup time
+        # The command-line tools start a JVM per call, optimize for startup time
         - name: KAFKA_HEAP_OPTS
           value: -XX:MaxRAMPercentage=75
         - name: KAFKA_JVM_PERFORMANCE_OPTS
           value: -XX:+UseSerialGC -XX:TieredStopAtLevel=1
         - name: LOG_DIR
           value: /tmp
+        - name: BOOTSTRAP
+          value: {{ include "kafka.bootstrapServer" . | quote }}
+        - name: WAIT_TIMEOUT
+          value: {{ int .Values.provisioning.waitTimeoutSeconds | quote }}
+        - name: TLS_ENABLED
+          value: {{ .Values.tls.enabled | quote }}
         {{- if .Values.tls.enabled }}
         - name: KEYSTORE_PASSWORD
           value: {{ .Values.tls.keystorePassword | quote }}
@@ -395,5 +401,31 @@ Path of the JMX exporter agent jar in the Kafka container
 {{- printf "/opt/jmx-exporter/%s" (trimPrefix "/" .Values.jmxExporter.agent.path) }}
 {{- else -}}
 /opt/jmx-exporter/jmx_prometheus_javaagent.jar
+{{- end }}
+{{- end }}
+
+
+{{/*
+Topics and ACLs as calls of the functions in files/provisioning.sh, sourced by it
+*/}}
+{{- define "kafka.provisioningPlan" -}}
+{{- range .Values.topics }}
+ensure_topic {{ include "kafka.shellQuote" .name }} {{ include "kafka.shellQuote" (.partitions | default "") }} {{ include "kafka.shellQuote" (.replicationFactor | default "") }}
+{{- range $key, $value := .config }}
+{{- $value = include "kafka.propertyValue" $value }} {{ include "kafka.shellQuote" (printf "%s=%s" $key (ternary (printf "[%s]" $value) $value (contains "," $value))) }}
+{{- end }}
+{{- end }}
+
+{{- if .Values.authorization.enabled }}
+{{- if .Values.exporter.enabled }}
+{{- $exporter := printf "User:%s" (include "kafka.componentName" (dict "root" . "component" "exporter")) }}
+# Kafka exporter: read-only metadata, offsets and consumer groups
+add_acl allow {{ include "kafka.shellQuote" $exporter }} '*' literal cluster kafka-cluster Describe
+add_acl allow {{ include "kafka.shellQuote" $exporter }} '*' literal topic '*' Describe
+add_acl allow {{ include "kafka.shellQuote" $exporter }} '*' literal group '*' Describe
+{{- end }}
+{{- range .Values.acls }}
+add_acl {{ .permission | default "allow" }} {{ include "kafka.shellQuote" .principal }} {{ include "kafka.shellQuote" (.host | default "*") }} {{ .patternType | default "literal" }} {{ .resourceType }} {{ include "kafka.shellQuote" (.name | default "kafka-cluster") }}{{ range .operations }} {{ . }}{{ end }}
+{{- end }}
 {{- end }}
 {{- end }}

@@ -103,7 +103,7 @@ exporter, or with `broker.startupProbeCatchUp.enabled=false`, it checks the clie
 ## Topics and ACLs
 
 Without an operator, the chart manages topics, ACLs and client certificates from the values. A Job applies `topics` and
-`acls` with the Kafka CLI tools. It is named after a hash of its content, so Helm, Argo CD and Flux run it again whenever
+`acls` with the Kafka command-line tools. It is named after a hash of its content, so Helm, Argo CD and Flux run it again whenever
 the topics or ACLs change. It is additive: missing topics are created, partitions are only increased, topic `config` is
 set, ACLs are added. Nothing is deleted, and fewer partitions or another replication factor only print a warning.
 

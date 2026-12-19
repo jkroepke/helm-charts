@@ -17,6 +17,7 @@ metadata:
   labels:
     {{- include "kafka.componentLabels" (dict "root" . "component" "provisioning") | nindent 4 }}
 data:
-  provisioning.sh: |
-    {{- tpl (.Files.Get "files/provisioning.sh") . | nindent 4 }}
+  {{- (.Files.Glob "files/provisioning.sh").AsConfig | nindent 2 }}
+  plan.sh: |
+    {{- include "kafka.provisioningPlan" . | trim | nindent 4 }}
 {{- end }}

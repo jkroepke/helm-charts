@@ -28,16 +28,16 @@ tests:
           replicationFactor: 2
     asserts:
       - matchRegex:
-          path: data["provisioning.sh"]
+          path: data["plan.sh"]
           pattern: "ensure_topic 'orders' '6' '' 'cleanup.policy=\\[compact,delete\\]' 'retention.ms=604800000'\n"
       - matchRegex:
-          path: data["provisioning.sh"]
+          path: data["plan.sh"]
           pattern: "ensure_topic 'logs.app' '' '2'\n"
       - notMatchRegex:
-          path: data["provisioning.sh"]
+          path: data["plan.sh"]
           pattern: "\nadd_acl "
       - notMatchRegex:
-          path: data["provisioning.sh"]
+          path: data["plan.sh"]
           pattern: "command-config"
 
   - it: should reject topic names Kafka does not allow
@@ -128,20 +128,22 @@ tests:
     asserts:
       - template: provisioning/configmap.yaml
         matchRegex:
-          path: data["provisioning.sh"]
+          path: data["plan.sh"]
           pattern: "add_acl allow 'User:RELEASE-NAME-kafka-exporter' '\\*' literal group '\\*' Describe\n"
       - template: provisioning/configmap.yaml
         matchRegex:
-          path: data["provisioning.sh"]
+          path: data["plan.sh"]
           pattern: "add_acl allow 'User:app-a' '\\*' prefixed group 'app-a-' Read Describe\n"
       - template: provisioning/configmap.yaml
         matchRegex:
-          path: data["provisioning.sh"]
+          path: data["plan.sh"]
           pattern: "add_acl deny 'User:app-b' '10.0.0.1' literal cluster 'kafka-cluster' IdempotentWrite\n"
-      - template: provisioning/configmap.yaml
-        matchRegex:
-          path: data["provisioning.sh"]
-          pattern: "--command-config /tmp/client.properties"
+      - template: provisioning/job.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TLS_ENABLED
+            value: "true"
       - template: provisioning/job.yaml
         contains:
           path: spec.template.spec.volumes

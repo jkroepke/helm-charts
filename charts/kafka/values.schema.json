@@ -368,7 +368,7 @@
       "type": "string"
     },
     "clusterID": {
-      "description": "Kafka cluster ID. Defaults to an ID derived from namespace and fullname. The data directories are formatted with it on the first start, so it must never change for an existing cluster. To set one, generate it with `docker run --rm apache/kafka /opt/kafka/bin/kafka-storage.sh random-uuid`.",
+      "description": "Kafka cluster ID. Defaults to an ID derived from namespace and fullname. The data directories are formatted with it on the first start, so it must never change for an existing cluster. To set one, generate it with `/opt/kafka/bin/kafka-storage.sh random-uuid` in the `apache/kafka` image.",
       "type": [
         "string",
         "null"
@@ -1034,7 +1034,7 @@
           ]
         },
         "image": {
-          "description": "Image with the Kafka CLI tools. Defaults to `apache/kafka` with the chart appVersion, also with `apache/kafka-native`.",
+          "description": "Image with the Kafka command-line tools. Defaults to `apache/kafka` with the chart appVersion, also with `apache/kafka-native`.",
           "type": "object",
           "properties": {
             "pullPolicy": {
@@ -1307,7 +1307,7 @@
           "additionalProperties": false
         },
         "reloader": {
-          "description": "Sidecar in the broker pods that reloads a renewed certificate without a restart: when the mounted Secret changes, it sets the keystore and truststore location of the CLIENT and INTERNAL listeners and of the CONTROLLER client config again as dynamic config, which makes Kafka re-read the files. The connections to the controllers pick up the new certificate only with Kafka 4.5+ (KAFKA-20025). Controllers always need a restart after a renewal. Uses `provisioning.image` for the Kafka CLI tools.",
+          "description": "Sidecar in the broker pods that reloads a renewed certificate without a restart: when the mounted Secret changes, it sets the keystore and truststore location of the CLIENT and INTERNAL listeners and of the CONTROLLER client config again as dynamic config, which makes Kafka re-read the files. The connections to the controllers pick up the new certificate only with Kafka 4.5+ (KAFKA-20025). Controllers always need a restart after a renewal. Uses `provisioning.image` for the Kafka command-line tools.",
           "type": "object",
           "properties": {
             "enabled": {

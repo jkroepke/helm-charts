@@ -10,7 +10,7 @@ set -uo pipefail
 TLS=/etc/kafka/tls
 LISTENERS=(client internal controller)
 mkdir -p /tmp/tls-reloader
-cat > /tmp/tls-reloader/client.properties <<PROPERTIES
+cat >/tmp/tls-reloader/client.properties <<PROPERTIES
 security.protocol=SSL
 ssl.keystore.type=PKCS12
 ssl.keystore.location=${TLS}/keystore.p12
@@ -20,10 +20,10 @@ ssl.truststore.location=${TLS}/truststore.p12
 ssl.truststore.password=${KEYSTORE_PASSWORD}
 PROPERTIES
 
-configs=()
+configs=""
 for listener in "${LISTENERS[@]}"; do
-  configs+=("listener.name.${listener}.ssl.keystore.location=${TLS}/keystore.p12")
-  configs+=("listener.name.${listener}.ssl.truststore.location=${TLS}/truststore.p12")
+  configs+="${configs:+,}listener.name.${listener}.ssl.keystore.location=${TLS}/keystore.p12"
+  configs+=",listener.name.${listener}.ssl.truststore.location=${TLS}/truststore.p12"
 done
 
 checksum() { cat "${TLS}/keystore.p12" "${TLS}/truststore.p12" | sha256sum; }
@@ -40,7 +40,7 @@ while true; do
   [[ "$current" == "$last" ]] && continue
   echo "Certificate changed, reloading listeners ${LISTENERS[*]}"
   if /opt/kafka/bin/kafka-configs.sh --bootstrap-server "$BOOTSTRAP" --command-config /tmp/tls-reloader/client.properties \
-      --entity-type brokers --entity-name "$NODE_ID" --alter --add-config "$(IFS=,; echo "${configs[*]}")"; then
+    --entity-type brokers --entity-name "$NODE_ID" --alter --add-config "$configs"; then
     last=$current
   else
     echo "Reload failed, retrying in ${INTERVAL}s" >&2

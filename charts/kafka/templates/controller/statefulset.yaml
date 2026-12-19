@@ -84,7 +84,7 @@ spec:
           imagePullPolicy: {{ $.Values.image.pullPolicy }}
           {{- if $.Values.jmxExporter.enabled }}
           # The run script exports arguments as environment, so the agent only loads into the Kafka server JVM and not
-          # into CLI tools started with kubectl exec
+          # into command-line tools started with kubectl exec
           args:
             - /etc/kafka/docker/run
             - {{ printf "KAFKA_OPTS=-javaagent:%s=%s:/etc/jmx-exporter/config.yaml" (include "kafka.jmxExporterAgentPath" $) (include "kafka.port.jmxExporter" $) | quote }}

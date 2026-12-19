@@ -10,7 +10,7 @@ home: https://kafka.apache.org/
 icon: https://kafka.apache.org/images/apache-kafka.png
 sources:
   - https://github.com/jkroepke/helm-charts/tree/main/charts/kafka
-  - https://github.com/apache/kafka/tree/trunk/docker
+  - https://github.com/apache/kafka
   - https://github.com/danielqsj/kafka_exporter
 maintainers:
   - name: jkroepke

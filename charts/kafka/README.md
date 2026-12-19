@@ -101,7 +101,7 @@ exporter, or with `broker.startupProbeCatchUp.enabled=false`, it checks the clie
 ## Topics and ACLs
 
 Without an operator, the chart manages topics, ACLs and client certificates from the values. A Job applies `topics` and
-`acls` with the Kafka CLI tools. It is named after a hash of its content, so Helm, Argo CD and Flux run it again whenever
+`acls` with the Kafka command-line tools. It is named after a hash of its content, so Helm, Argo CD and Flux run it again whenever
 the topics or ACLs change. It is additive: missing topics are created, partitions are only increased, topic `config` is
 set, ACLs are added. Nothing is deleted, and fewer partitions or another replication factor only print a warning.
 
@@ -181,7 +181,7 @@ the recreated StatefulSet rolls the pods once.
 ## Source Code
 
 * <https://github.com/jkroepke/helm-charts/tree/main/charts/kafka>
-* <https://github.com/apache/kafka/tree/trunk/docker>
+* <https://github.com/apache/kafka>
 * <https://github.com/danielqsj/kafka_exporter>
 
 ## Requirements
@@ -240,7 +240,7 @@ Kubernetes: `>=1.29.0-0`
 | broker.verticalPodAutoscaler.minAllowed | object | `{}` | Lower bound for the recommendation |
 | broker.verticalPodAutoscaler.updateMode | string | `"Off"` | Update mode. `Off` only records recommendations. |
 | clusterDomain | string | `"cluster.local"` | Cluster DNS domain, used for the advertised listeners, the controller quorum and the certificate DNS names |
-| clusterID | string | `""` | Kafka cluster ID. Defaults to an ID derived from namespace and fullname. The data directories are formatted with it on the first start, so it must never change for an existing cluster. To set one, generate it with `docker run --rm apache/kafka /opt/kafka/bin/kafka-storage.sh random-uuid`. |
+| clusterID | string | `""` | Kafka cluster ID. Defaults to an ID derived from namespace and fullname. The data directories are formatted with it on the first start, so it must never change for an existing cluster. To set one, generate it with `/opt/kafka/bin/kafka-storage.sh random-uuid` in the `apache/kafka` image. |
 | configuration | object | `{}` | Kafka configuration shared by controllers and brokers, rendered as `KAFKA_*` environment variables that the image writes to `server.properties`. Keys are Kafka property names. They take precedence over the chart defaults (listeners, node ID, `log.dirs`, and replication factors derived from `broker.replicas`). See https://kafka.apache.org/documentation/#configuration |
 | containerSecurityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"privileged":false,"readOnlyRootFilesystem":true}` | Container security context for all containers |
 | controller.affinity | object | `{}` | Affinity, replaces the `podAntiAffinity` preset |
@@ -348,7 +348,7 @@ Kubernetes: `>=1.29.0-0`
 | provisioning | object | `{"backoffLimit":6,"hostUsers":null,"image":{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"apache/kafka","tag":""},"nodeSelector":{},"podAnnotations":{},"resources":{"limits":{"memory":"384Mi"},"requests":{"cpu":"100m","memory":"384Mi"}},"tolerations":[],"waitTimeoutSeconds":600}` | Job that applies `topics` and `acls`. It is a plain Job named after a hash of its content, so Helm, Argo CD and Flux run it again when the content changes. It waits for the brokers and retries. To rerun a failed Job, delete it and upgrade (or sync) again. |
 | provisioning.backoffLimit | int | `6` | Retries of the Job |
 | provisioning.hostUsers | string | `nil` | Set to `false` to run the pods in a user namespace (Kubernetes 1.33+, needs runtime and filesystem support), see https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/. Unset uses the cluster default. |
-| provisioning.image | object | `{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"apache/kafka","tag":""}` | Image with the Kafka CLI tools. Defaults to `apache/kafka` with the chart appVersion, also with `apache/kafka-native`. |
+| provisioning.image | object | `{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"apache/kafka","tag":""}` | Image with the Kafka command-line tools. Defaults to `apache/kafka` with the chart appVersion, also with `apache/kafka-native`. |
 | provisioning.image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
 | provisioning.image.registry | string | `"docker.io"` | The image registry |
 | provisioning.image.repository | string | `"apache/kafka"` | The image repository |
@@ -398,7 +398,7 @@ Kubernetes: `>=1.29.0-0`
 | tls.privateKey | object | `{"algorithm":"ECDSA","size":384}` | Private key of the issued certificates |
 | tls.privateKey.algorithm | string | `"ECDSA"` | Private key algorithm |
 | tls.privateKey.size | int | `384` | Private key size; for ECDSA 256, 384 or 521 |
-| tls.reloader | object | `{"enabled":true,"interval":60,"resources":{"limits":{"memory":"320Mi"},"requests":{"cpu":"5m","memory":"64Mi"}}}` | Sidecar in the broker pods that reloads a renewed certificate without a restart: when the mounted Secret changes, it sets the keystore and truststore location of the CLIENT and INTERNAL listeners and of the CONTROLLER client config again as dynamic config, which makes Kafka re-read the files. The connections to the controllers pick up the new certificate only with Kafka 4.5+ (KAFKA-20025). Controllers always need a restart after a renewal. Uses `provisioning.image` for the Kafka CLI tools. |
+| tls.reloader | object | `{"enabled":true,"interval":60,"resources":{"limits":{"memory":"320Mi"},"requests":{"cpu":"5m","memory":"64Mi"}}}` | Sidecar in the broker pods that reloads a renewed certificate without a restart: when the mounted Secret changes, it sets the keystore and truststore location of the CLIENT and INTERNAL listeners and of the CONTROLLER client config again as dynamic config, which makes Kafka re-read the files. The connections to the controllers pick up the new certificate only with Kafka 4.5+ (KAFKA-20025). Controllers always need a restart after a renewal. Uses `provisioning.image` for the Kafka command-line tools. |
 | tls.reloader.enabled | bool | `true` | Enable the sidecar in the broker pods |
 | tls.reloader.interval | int | `60` | Seconds between checks of the mounted certificate |
 | tls.reloader.resources | object | `{"limits":{"memory":"320Mi"},"requests":{"cpu":"5m","memory":"64Mi"}}` | Resource requests and limits. A reload starts a short-lived JVM. |

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Applies the topics and ACLs of the chart values. Rendered by Helm; values are shell-quoted.
+# Applies the topics and ACLs of the chart values from plan.sh, which Helm renders with shell-quoted values.
+# Env: BOOTSTRAP, WAIT_TIMEOUT, TLS_ENABLED, KEYSTORE_PASSWORD (with TLS)
 set -uo pipefail
+: "${BOOTSTRAP:?}" "${WAIT_TIMEOUT:?}"
 
-BOOTSTRAP={{ include "kafka.shellQuote" (include "kafka.bootstrapServer" .) }}
-WAIT_TIMEOUT={{ int .Values.provisioning.waitTimeoutSeconds }}
 ARGS=(--bootstrap-server "$BOOTSTRAP")
-{{- if .Values.tls.enabled }}
-cat > /tmp/client.properties <<PROPERTIES
+if [[ "${TLS_ENABLED:-false}" == true ]]; then
+  cat >/tmp/client.properties <<PROPERTIES
 security.protocol=SSL
 ssl.keystore.type=PKCS12
 ssl.keystore.location=/etc/kafka/tls/keystore.p12
@@ -15,15 +15,15 @@ ssl.truststore.type=PKCS12
 ssl.truststore.location=/etc/kafka/tls/truststore.p12
 ssl.truststore.password=${KEYSTORE_PASSWORD}
 PROPERTIES
-ARGS+=(--command-config /tmp/client.properties)
-{{- end }}
+  ARGS+=(--command-config /tmp/client.properties)
+fi
 BIN=/opt/kafka/bin
 FAILED=0
 
 echo "Waiting for $BOOTSTRAP"
 deadline=$((SECONDS + WAIT_TIMEOUT))
 until TOPICS=$("$BIN/kafka-topics.sh" "${ARGS[@]}" --describe --exclude-internal 2>/tmp/describe.err); do
-  if (( SECONDS >= deadline )); then
+  if ((SECONDS >= deadline)); then
     cat /tmp/describe.err >&2
     echo "Kafka not reachable after ${WAIT_TIMEOUT}s" >&2
     exit 1
@@ -32,6 +32,7 @@ until TOPICS=$("$BIN/kafka-topics.sh" "${ARGS[@]}" --describe --exclude-internal
 done
 
 # ensure_topic NAME PARTITIONS REPLICATION_FACTOR [CONFIG...]; empty PARTITIONS/REPLICATION_FACTOR use the cluster defaults
+# shellcheck disable=SC2329 # called from plan.sh
 ensure_topic() {
   local name=$1 partitions=$2 rf=$3
   shift 3
@@ -42,7 +43,9 @@ ensure_topic() {
     local create=(--create --if-not-exists --topic "$name")
     [[ -n "$partitions" ]] && create+=(--partitions "$partitions")
     [[ -n "$rf" ]] && create+=(--replication-factor "$rf")
-    "$BIN/kafka-topics.sh" "${ARGS[@]}" "${create[@]}" || { FAILED=1; return; }
+    "$BIN/kafka-topics.sh" "${ARGS[@]}" "${create[@]}" || {
+      FAILED=1; return
+    }
   else
     current=$(sed -nE 's/.*PartitionCount: ([0-9]+).*/\1/p' <<<"$summary")
     current_rf=$(sed -nE 's/.*ReplicationFactor: ([0-9]+).*/\1/p' <<<"$summary")
@@ -56,7 +59,7 @@ ensure_topic() {
       echo "WARNING: topic $name has replication factor $current_rf, changing it to $rf needs kafka-reassign-partitions.sh" >&2
     fi
   fi
-  if (( $# > 0 )); then
+  if (($# > 0)); then
     local IFS=,
     echo "Setting config of $name: $*"
     "$BIN/kafka-configs.sh" "${ARGS[@]}" --alter --entity-type topics --entity-name "$name" --add-config "$*" || FAILED=1
@@ -64,6 +67,7 @@ ensure_topic() {
 }
 
 # add_acl PERMISSION PRINCIPAL HOST PATTERN_TYPE RESOURCE_TYPE RESOURCE_NAME OPERATION...
+# shellcheck disable=SC2329 # called from plan.sh
 add_acl() {
   local permission=$1 principal=$2 host=$3 pattern=$4 type=$5 name=$6
   shift 6
@@ -74,10 +78,10 @@ add_acl() {
     acl+=(--allow-principal "$principal" --allow-host "$host")
   fi
   case "$type" in
-    topic) acl+=(--topic "$name") ;;
-    group) acl+=(--group "$name") ;;
-    transactionalId) acl+=(--transactional-id "$name") ;;
-    cluster) acl+=(--cluster) ;;
+  topic) acl+=(--topic "$name") ;;
+  group) acl+=(--group "$name") ;;
+  transactionalId) acl+=(--transactional-id "$name") ;;
+  cluster) acl+=(--cluster) ;;
   esac
   local op
   for op in "$@"; do acl+=(--operation "$op"); done
@@ -85,24 +89,8 @@ add_acl() {
   "$BIN/kafka-acls.sh" "${ARGS[@]}" "${acl[@]}" >/dev/null || FAILED=1
 }
 
-{{- range .Values.topics }}
-ensure_topic {{ include "kafka.shellQuote" .name }} {{ include "kafka.shellQuote" (.partitions | default "") }} {{ include "kafka.shellQuote" (.replicationFactor | default "") }}
-{{- range $key, $value := .config }}
-{{- $value = include "kafka.propertyValue" $value }} {{ include "kafka.shellQuote" (printf "%s=%s" $key (ternary (printf "[%s]" $value) $value (contains "," $value))) }}
-{{- end }}
-{{- end }}
+# Topics and ACLs from the chart values, rendered by Helm
+# shellcheck source=/dev/null
+source /etc/kafka-provisioning/plan.sh
 
-{{- if .Values.authorization.enabled }}
-{{- if .Values.exporter.enabled }}
-{{- $exporter := printf "User:%s" (include "kafka.componentName" (dict "root" . "component" "exporter")) }}
-# Kafka exporter: read-only metadata, offsets and consumer groups
-add_acl allow {{ include "kafka.shellQuote" $exporter }} '*' literal cluster kafka-cluster Describe
-add_acl allow {{ include "kafka.shellQuote" $exporter }} '*' literal topic '*' Describe
-add_acl allow {{ include "kafka.shellQuote" $exporter }} '*' literal group '*' Describe
-{{- end }}
-{{- range .Values.acls }}
-add_acl {{ .permission | default "allow" }} {{ include "kafka.shellQuote" .principal }} {{ include "kafka.shellQuote" (.host | default "*") }} {{ .patternType | default "literal" }} {{ .resourceType }} {{ include "kafka.shellQuote" (.name | default "kafka-cluster") }}{{ range .operations }} {{ . }}{{ end }}
-{{- end }}
-{{- end }}
-
-exit $FAILED
+exit "$FAILED"

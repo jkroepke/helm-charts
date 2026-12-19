@@ -19,7 +19,7 @@ clusterDomain: cluster.local
 # @schema type:[string, null]
 # -- Kafka cluster ID. Defaults to an ID derived from namespace and fullname. The data directories are formatted with it
 # on the first start, so it must never change for an existing cluster. To set one, generate it with
-# `docker run --rm apache/kafka /opt/kafka/bin/kafka-storage.sh random-uuid`.
+# `/opt/kafka/bin/kafka-storage.sh random-uuid` in the `apache/kafka` image.
 clusterID: ""
 
 # -- Kafka image. `apache/kafka-native` works too. Its JMX server exposes no Kafka or JVM MBeans, so set `jmxExporter.enabled=false`.
@@ -138,7 +138,7 @@ tls:
   # it sets the keystore and truststore location of the CLIENT and INTERNAL listeners and of the CONTROLLER client config
   # again as dynamic config, which makes Kafka re-read the files. The connections to the controllers pick up the new
   # certificate only with Kafka 4.5+ (KAFKA-20025). Controllers always need a restart after a renewal. Uses
-  # `provisioning.image` for the Kafka CLI tools.
+  # `provisioning.image` for the Kafka command-line tools.
   reloader:
     # -- Enable the sidecar in the broker pods
     enabled: true
@@ -208,7 +208,7 @@ users: []
 # run it again when the content changes. It waits for the brokers and retries. To rerun a failed Job, delete it and
 # upgrade (or sync) again.
 provisioning:
-  # -- Image with the Kafka CLI tools. Defaults to `apache/kafka` with the chart appVersion, also with `apache/kafka-native`.
+  # -- Image with the Kafka command-line tools. Defaults to `apache/kafka` with the chart appVersion, also with `apache/kafka-native`.
   image:
     # -- The image registry
     registry: docker.io
