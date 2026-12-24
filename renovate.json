@@ -11,6 +11,15 @@
     "**/__fixtures__/**",
     "charts/*/tests/**"
   ],
+  "packageRules": [
+    {
+      "description": "Skip the minimum release age, public.ecr.aws does not provide release timestamps",
+      "matchPackageNames": [
+        "public.ecr.aws/eks/amazon-eks-pod-identity-webhook"
+      ],
+      "minimumReleaseAge": "0 days"
+    }
+  ],
   "customManagers": [
     {
       "customType": "regex",
