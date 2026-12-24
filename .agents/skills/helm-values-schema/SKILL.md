@@ -132,16 +132,16 @@ Multiple schema annotations can be separated with semicolons.
 
 ## Commands
 
-For Loki, use the repository target:
+Use the repository target:
 
 ```bash
-make helm-schema HELM_CHART=loki
+make helm-schema HELM_CHART=kafka
 ```
 
 The underlying command currently runs:
 
 ```bash
-helm schema --config .github/linters/.schema.yaml -f charts/loki/values.yaml -o charts/loki/values.schema.json
+helm schema --config .github/linters/.schema.yaml -f charts/kafka/values.yaml -o charts/kafka/values.schema.json
 ```
 
 If adding schema generation for another chart, follow the chart's local Makefile or CI pattern instead of inventing a one-off command.
