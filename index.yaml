@@ -1154,6 +1154,34 @@ entries:
       artifacthub.io/license: Apache-2.0
     apiVersion: v2
     appVersion: 4.4.0
+    created: "2026-12-24T18:16:20.450594725Z"
+    description: Apache Kafka in KRaft mode with dedicated controller and broker StatefulSets
+    digest: 798de8ffa28f2db1a11884262e27375efc95df0acb9ab37f17ba2f03d2578964
+    home: https://kafka.apache.org/
+    icon: https://kafka.apache.org/images/apache-kafka.png
+    keywords:
+    - kafka
+    - kraft
+    - streaming
+    - messaging
+    kubeVersion: '>=1.29.0-0'
+    maintainers:
+    - email: github@jkroepke.de
+      name: jkroepke
+      url: https://github.com/jkroepke
+    name: kafka
+    sources:
+    - https://github.com/jkroepke/helm-charts/tree/main/charts/kafka
+    - https://github.com/apache/kafka
+    - https://github.com/danielqsj/kafka_exporter
+    type: application
+    urls:
+    - https://github.com/jkroepke/helm-charts/releases/download/kafka-1.0.2/kafka-1.0.2.tgz
+    version: 1.0.2
+  - annotations:
+      artifacthub.io/license: Apache-2.0
+    apiVersion: v2
+    appVersion: 4.4.0
     created: "2026-12-24T17:25:01.0254916Z"
     description: Apache Kafka in KRaft mode with dedicated controller and broker StatefulSets
     digest: b6954db2a9bdb9c6d204a54ba6efdd1168f55788408cd5e2cec89c1a78af0d83
@@ -1784,4 +1812,4 @@ entries:
     urls:
     - https://github.com/jkroepke/helm-charts/releases/download/values-1.0.0/values-1.0.0.tgz
     version: 1.0.0
-generated: "2026-12-24T17:25:01.025585489Z"
+generated: "2026-12-24T18:16:20.450661995Z"
