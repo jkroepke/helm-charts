@@ -1,0 +1,9 @@
+# $schema=https://github.com/losisin/helm-values-schema-json/raw/refs/heads/main/config.schema.json
+
+draft: 7
+indent: 2
+
+useHelmDocs: true
+
+schemaRoot:
+  additionalProperties: false

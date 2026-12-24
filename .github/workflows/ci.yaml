@@ -54,13 +54,6 @@ jobs:
           # renovate: github=helm-unittest/helm-unittest
           VERSION: 1.3.0
 
-      - name: install helm values-schema plugin
-        if: steps.list-changed.outputs.changed == 'true'
-        run: helm plugin install https://github.com/losisin/helm-values-schema-json.git --version "${VERSION}" --verify=false
-        env:
-          # renovate: github=losisin/helm-values-schema-json
-          VERSION: 2.6.1
-
       - name: Run chart-testing (lint)
         run: ct lint
 
@@ -78,6 +71,40 @@ jobs:
 
       - name: Run chart-testing (install)
         run: ct install --debug --excluded-charts amazon-eks-pod-identity-webhook,keycloak-config-cli
+
+  values-schema:
+    name: Compare Values Schema
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: 'false'
+
+      - name: Set up Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          # renovate: github=helm/helm
+          version: v4.3.3
+
+      - name: install helm values-schema plugin
+        run: helm plugin install https://github.com/losisin/helm-values-schema-json.git --version "${VERSION}" --verify=false
+        env:
+          # renovate: github=losisin/helm-values-schema-json
+          VERSION: 3.0.1
+
+      - name: Compare values.schema.json with values.yaml
+        run: |
+          make helm-schema
+
+          # Include schemas that were generated but never committed
+          git add --intent-to-add charts
+          if ! git diff --color=always --exit-code; then
+            echo "::error::values.schema.json is not up to date. Run 'make helm-schema' and commit the result."
+            exit 1
+          fi
 
   super-linter:
     name: Lint Code Base

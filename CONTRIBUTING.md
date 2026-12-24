@@ -100,7 +100,7 @@ When changing `values.yaml` in a schema-enabled chart:
 * Preserve and update nearby `# @schema` annotations.
 * Add `# @schema` annotations when inferred schema types would be wrong or too loose.
 * Keep `# @schema` comments before helm-docs comments (`# -- ...`) when both are present.
-* Regenerate `values.schema.json` with `helm schema` and include it in the change.
+* Regenerate `values.schema.json` with `make helm-schema HELM_CHART=<chart-name>` and include it in the change. CI fails if it is not up to date.
 * Add or update helm-unittest coverage for rendered behavior controlled by the changed values.
 
 ### helm-unittest
