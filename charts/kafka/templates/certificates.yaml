@@ -1,4 +1,3 @@
-{{- include "kafka.validateKeys" (dict "items" .Values.users "allowed" (list "name" "secretName") "path" "users") }}
 {{- if and .Values.users (not .Values.tls.enabled) }}
 {{- fail "users needs tls.enabled, the user certificates are issued by the chart CA" }}
 {{- end }}

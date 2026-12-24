@@ -1,6 +1,6 @@
 # kafka
 
-![Version: 1.0.2](https://img.shields.io/badge/Version-1.0.2-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 4.4.0](https://img.shields.io/badge/AppVersion-4.4.0-informational?style=flat-square)
+![Version: 2.0.0](https://img.shields.io/badge/Version-2.0.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 4.4.0](https://img.shields.io/badge/AppVersion-4.4.0-informational?style=flat-square)
 
 Apache Kafka in KRaft mode with dedicated controller and broker StatefulSets
 
@@ -171,6 +171,21 @@ The StorageClass needs `allowVolumeExpansion: true`; otherwise the PVC patch is 
 anything is changed. The Job compares against the live StatefulSet with `lookup`, so it only works with `helm upgrade`,
 not with `helm template` or Argo CD. If the pod template was changed outside of Helm (`kubectl rollout restart`, Reloader),
 the recreated StatefulSet rolls the pods once.
+
+## Upgrading
+
+### 2.0.0
+
+`values.schema.json` now rejects unknown keys at every level, not only at the top level.
+
+* What is breaking: a misspelled or unsupported key, e.g. `broker.replica` or `tls.enable`, was silently ignored before.
+  Now `helm install`, `helm upgrade`, `helm template` and `helm lint` fail with `additional properties '...' not allowed`.
+  `persistence.retentionPolicy` accepts only `whenDeleted` and `whenScaled` with `Retain` or `Delete`.
+* Who is affected: only releases whose values contain such keys. The rendered manifests are otherwise unchanged.
+* How to proceed: run `helm template` with your values against the new version and remove or correct the reported keys.
+
+Maps with free keys stay open, e.g. `configuration`, labels, annotations, `resources`, `affinity`, security contexts and
+probes. `global` stays open too, for values from a parent chart.
 
 ## Maintainers
 

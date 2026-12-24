@@ -88,7 +88,8 @@
             null
           ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "imagePullSecrets": {
       "description": "Image pull secrets, e.g. `[{name: registry}]`",
@@ -97,7 +98,16 @@
         "null"
       ],
       "items": {
-        "type": "object"
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       }
     },
     "serviceAccount": {
@@ -141,7 +151,8 @@
             "type": "string"
           }
         }
-      }
+      },
+      "additionalProperties": false
     },
     "configuration": {
       "description": "Kafka configuration shared by controllers and brokers, rendered as `KAFKA_*` environment variables that the image writes to `server.properties`. Keys are Kafka property names. They take precedence over the chart defaults (listeners, node ID, `log.dirs`, and replication factors derived from `broker.replicas`). See https://kafka.apache.org/documentation/#configuration",
@@ -207,7 +218,8 @@
             ]
           }
         }
-      }
+      },
+      "additionalProperties": false
     },
     "podSecurityContext": {
       "description": "Pod security context for all pods. The Kafka images run as `appuser` (UID 1000).",
@@ -378,7 +390,8 @@
               ],
               "additionalProperties": true
             }
-          }
+          },
+          "additionalProperties": false
         },
         "ca": {
           "description": "Root CA created when `issuerRef.name` is empty",
@@ -404,7 +417,8 @@
           },
           "additionalProperties": false
         }
-      }
+      },
+      "additionalProperties": false
     },
     "authorization": {
       "description": "Authorization with the KRaft `StandardAuthorizer` on controllers and brokers. Needs `tls.enabled` and `tls.clientAuth: required`, because the principal comes from the client certificate. Clients without a matching ACL are denied. The brokers, controllers and the provisioning Job (`User:<fullname>-admin`) are super users; the Kafka exporter gets Describe ACLs on the cluster, all topics and all groups.",
@@ -431,7 +445,8 @@
             "pattern": "^User:.+$"
           }
         }
-      }
+      },
+      "additionalProperties": false
     },
     "topics": {
       "description": "Topics created by the provisioning Job. Existing topics are updated: more partitions and the given `config` are applied, fewer partitions or another replication factor only print a warning. Topics removed from this list are not deleted. `partitions` and `replicationFactor` default to the cluster defaults.",
@@ -467,7 +482,8 @@
               ]
             }
           }
-        }
+        },
+        "additionalProperties": false
       }
     },
     "acls": {
@@ -540,7 +556,8 @@
           "host": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       }
     },
     "users": {
@@ -562,7 +579,8 @@
           "secretName": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       }
     },
     "provisioning": {
@@ -613,7 +631,8 @@
                 null
               ]
             }
-          }
+          },
+          "additionalProperties": false
         },
         "backoffLimit": {
           "description": "Retries of the Job",
@@ -671,7 +690,8 @@
             "null"
           ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "controller": {
       "type": [
@@ -769,9 +789,20 @@
               "type": [
                 "object",
                 "null"
-              ]
+              ],
+              "patternProperties": {
+                "^(whenDeleted|whenScaled)$": {
+                  "type": "string",
+                  "enum": [
+                    "Retain",
+                    "Delete"
+                  ]
+                }
+              },
+              "additionalProperties": false
             }
-          }
+          },
+          "additionalProperties": false
         },
         "statefulSetRecreateJob": {
           "description": "Pre-upgrade Job that resizes the volumes when `persistence.size` changes: it patches the PVCs and deletes the StatefulSet with `--cascade=orphan`, so the upgrade recreates it with the new size while the pods keep running. Needs a StorageClass with `allowVolumeExpansion` and only works with `helm upgrade`: `helm template` and Argo CD can not look up the current StatefulSet.",
@@ -787,7 +818,8 @@
                 "null"
               ]
             }
-          }
+          },
+          "additionalProperties": false
         },
         "annotations": {
           "description": "Annotations of the StatefulSet",
@@ -1007,9 +1039,11 @@
                 ]
               }
             }
-          }
+          },
+          "additionalProperties": false
         }
-      }
+      },
+      "additionalProperties": false
     },
     "rackAwareness": {
       "description": "Rack awareness: each broker gets its zone (or region) as `broker.rack`, so replicas of a partition are spread over zones. Uses the `PodTopologyLabels` admission of Kubernetes 1.35+ (beta, on by default), which copies the `topology.kubernetes.io/zone` and `region` labels of the node to the pod, read with the Downward API.",
@@ -1044,7 +1078,8 @@
             "null"
           ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "broker": {
       "type": [
@@ -1142,9 +1177,20 @@
               "type": [
                 "object",
                 "null"
-              ]
+              ],
+              "patternProperties": {
+                "^(whenDeleted|whenScaled)$": {
+                  "type": "string",
+                  "enum": [
+                    "Retain",
+                    "Delete"
+                  ]
+                }
+              },
+              "additionalProperties": false
             }
-          }
+          },
+          "additionalProperties": false
         },
         "statefulSetRecreateJob": {
           "description": "Pre-upgrade Job that resizes the volumes when `persistence.size` changes: it patches the PVCs and deletes the StatefulSet with `--cascade=orphan`, so the upgrade recreates it with the new size while the pods keep running. Needs a StorageClass with `allowVolumeExpansion` and only works with `helm upgrade`: `helm template` and Argo CD can not look up the current StatefulSet.",
@@ -1160,7 +1206,8 @@
                 "null"
               ]
             }
-          }
+          },
+          "additionalProperties": false
         },
         "service": {
           "description": "Client Service, the bootstrap address for clients (`<fullname>:9092`)",
@@ -1189,7 +1236,8 @@
                 "type": "string"
               }
             }
-          }
+          },
+          "additionalProperties": false
         },
         "annotations": {
           "description": "Annotations of the StatefulSet",
@@ -1324,7 +1372,8 @@
                 "null"
               ]
             }
-          }
+          },
+          "additionalProperties": false
         },
         "livenessProbe": {
           "description": "Liveness probe",
@@ -1432,9 +1481,11 @@
                 ]
               }
             }
-          }
+          },
+          "additionalProperties": false
         }
-      }
+      },
+      "additionalProperties": false
     },
     "networkPolicy": {
       "description": "NetworkPolicies (ingress only) for controllers, brokers and the Kafka exporter. The controller port is only open to controllers and brokers, the inter-broker port only to brokers. The client port is open to `clientPeers` plus the Kafka exporter and the provisioning Job, the metrics ports to `metricsPeers`.",
@@ -1457,7 +1508,8 @@
             "null"
           ],
           "items": {
-            "type": "object"
+            "type": "object",
+            "additionalProperties": true
           }
         },
         "metricsPeers": {
@@ -1467,10 +1519,12 @@
             "null"
           ],
           "items": {
-            "type": "object"
+            "type": "object",
+            "additionalProperties": true
           }
         }
-      }
+      },
+      "additionalProperties": false
     },
     "statefulSetRecreateJob": {
       "description": "Settings of the `statefulSetRecreateJob` of the controllers and brokers",
@@ -1527,9 +1581,11 @@
                 null
               ]
             }
-          }
+          },
+          "additionalProperties": false
         }
-      }
+      },
+      "additionalProperties": false
     },
     "jmxExporter": {
       "description": "Prometheus JMX exporter (https://github.com/prometheus/jmx_exporter) as Java agent in the Kafka JVM of every controller and broker, metrics on port 5556. The agent jar comes from an image volume, see `ociMount`. Kafka opens no remote JMX port. Needs the JVM image, `apache/kafka-native` can't load Java agents. With the exporter, the broker `startupProbe` waits until the broker caught up with its replicas, see `broker.startupProbe`.",
@@ -1600,7 +1656,8 @@
                     null
                   ]
                 }
-              }
+              },
+              "additionalProperties": false
             },
             "path": {
               "description": "Path of the jar inside the image",
@@ -1609,7 +1666,8 @@
                 "null"
               ]
             }
-          }
+          },
+          "additionalProperties": false
         },
         "resources": {
           "description": "Resource requests and limits of the init container that copies the agent with `ociMount: false`",
@@ -1626,7 +1684,8 @@
             "null"
           ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "exporter": {
       "description": "Kafka exporter (https://github.com/danielqsj/kafka_exporter) for topic, partition and consumer group metrics",
@@ -1683,7 +1742,8 @@
                 null
               ]
             }
-          }
+          },
+          "additionalProperties": false
         },
         "kafkaVersion": {
           "description": "Kafka protocol version used by the exporter (`--kafka.version`). Kafka 4 dropped the protocol versions of Kafka older than 2.1, which is below the exporter default 2.0.0.",
@@ -1795,7 +1855,8 @@
           ],
           "additionalProperties": true
         }
-      }
+      },
+      "additionalProperties": false
     },
     "serviceMonitor": {
       "description": "ServiceMonitors (Prometheus Operator) for the Kafka exporter and, if enabled, the JMX exporter of each role",
@@ -1859,7 +1920,8 @@
             "null"
           ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "prometheusRule": {
       "description": "PrometheusRule (Prometheus Operator) with alerts for the controller quorum, offline, under-replicated and under-min-ISR partitions (needs `jmxExporter.enabled`), missing brokers and consumer group lag (needs `exporter.enabled`) and full volumes (needs the kubelet volume metrics).",
@@ -1926,10 +1988,12 @@
             "null"
           ],
           "items": {
-            "type": "object"
+            "type": "object",
+            "additionalProperties": true
           }
         }
-      }
+      },
+      "additionalProperties": false
     },
     "dashboards": {
       "description": "Grafana dashboards as ConfigMaps for the dashboard sidecar of the Grafana chart",
@@ -1980,7 +2044,8 @@
             "null"
           ]
         }
-      }
+      },
+      "additionalProperties": false
     },
     "extraManifests": {
       "description": "Extra manifests, rendered with `tpl`",

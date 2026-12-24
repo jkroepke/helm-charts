@@ -33,7 +33,7 @@ image:
   # -- Image pull policy
   pullPolicy: IfNotPresent
 
-# @schema item:object
+# @schema item:object;itemRequired:[name];itemProperties:{"name":{"type":"string"}}
 # -- Image pull secrets, e.g. `[{name: registry}]`
 imagePullSecrets: []
 
@@ -284,6 +284,7 @@ controller:
     # @schema additionalProperties:{"type":"string"}
     # -- Annotations of the PersistentVolumeClaims
     annotations: {}
+    # @schema patternProperties:{"^(whenDeleted|whenScaled)$":{"type":"string","enum":["Retain","Delete"]}};additionalProperties:false
     # -- `persistentVolumeClaimRetentionPolicy` of the StatefulSet
     retentionPolicy: {}
 
@@ -432,6 +433,7 @@ broker:
     # @schema additionalProperties:{"type":"string"}
     # -- Annotations of the PersistentVolumeClaims
     annotations: {}
+    # @schema patternProperties:{"^(whenDeleted|whenScaled)$":{"type":"string","enum":["Retain","Delete"]}};additionalProperties:false
     # -- `persistentVolumeClaimRetentionPolicy` of the StatefulSet
     retentionPolicy: {}
 
@@ -556,13 +558,13 @@ broker:
 networkPolicy:
   # -- Create the NetworkPolicies
   enabled: false
-  # @schema item:object
+  # @schema item:object;itemAdditionalProperties:true
   # -- Peers (`from` entries of a NetworkPolicy) allowed to the client port 9092. Empty allows all.
   clientPeers: []
   #  - namespaceSelector:
   #      matchLabels:
   #        kubernetes.io/metadata.name: my-app
-  # @schema item:object
+  # @schema item:object;itemAdditionalProperties:true
   # -- Peers allowed to the metrics ports of the JMX and Kafka exporters. Empty allows all.
   metricsPeers: []
   #  - namespaceSelector:
@@ -730,7 +732,7 @@ prometheusRule:
   # @schema item:string
   # -- Alerts to leave out, e.g. `[KafkaConsumerGroupLag]`
   disabledAlerts: []
-  # @schema item:object
+  # @schema item:object;itemAdditionalProperties:true
   # -- Extra rules added to the group
   extraRules: []
 
