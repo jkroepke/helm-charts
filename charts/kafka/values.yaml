@@ -16,7 +16,6 @@ extraLabels: {}
 # -- Cluster DNS domain, used for the advertised listeners, the controller quorum and the certificate DNS names
 clusterDomain: cluster.local
 
-# @schema type:[string, null]
 # -- Kafka cluster ID. Defaults to an ID derived from namespace and fullname. The data directories are formatted with it
 # on the first start, so it must never change for an existing cluster. To set one, generate it with
 # `/opt/kafka/bin/kafka-storage.sh random-uuid` in the `apache/kafka` image.
@@ -276,7 +275,6 @@ controller:
   persistence:
     # -- Size of the volume
     size: 2Gi
-    # @schema type:[string, null]
     # -- Storage class. Empty uses the cluster default.
     storageClassName: ""
     # @schema item:string
@@ -329,19 +327,19 @@ controller:
   # -- Grace period for a clean shutdown
   terminationGracePeriodSeconds: 60
 
-  # @schema type:[object, null];skipProperties:true;additionalProperties:true
+  # @schema skipProperties:true;additionalProperties:true
   # -- PodDisruptionBudget, set to `null` to disable it
   podDisruptionBudget:
     maxUnavailable: 1
 
-  # @schema type:[object, null];skipProperties:true;additionalProperties:true
+  # @schema skipProperties:true;additionalProperties:true
   # -- Startup probe. Gives the controller time to replay the metadata log before the liveness probe starts.
   startupProbe:
     tcpSocket:
       port: controller
     periodSeconds: 10
     failureThreshold: 30
-  # @schema type:[object, null];skipProperties:true;additionalProperties:true
+  # @schema skipProperties:true;additionalProperties:true
   # -- Liveness probe
   livenessProbe:
     tcpSocket:
@@ -349,7 +347,7 @@ controller:
     periodSeconds: 10
     timeoutSeconds: 5
     failureThreshold: 3
-  # @schema type:[object, null];skipProperties:true;additionalProperties:true
+  # @schema skipProperties:true;additionalProperties:true
   # -- Readiness probe
   readinessProbe:
     tcpSocket:
@@ -425,7 +423,6 @@ broker:
   persistence:
     # -- Size of the volume
     size: 8Gi
-    # @schema type:[string, null]
     # -- Storage class. Empty uses the cluster default.
     storageClassName: ""
     # @schema item:string
@@ -487,12 +484,12 @@ broker:
   # -- Grace period for the controlled shutdown, which moves partition leadership away before the broker stops
   terminationGracePeriodSeconds: 120
 
-  # @schema type:[object, null];skipProperties:true;additionalProperties:true
+  # @schema skipProperties:true;additionalProperties:true
   # -- PodDisruptionBudget, set to `null` to disable it
   podDisruptionBudget:
     maxUnavailable: 1
 
-  # @schema type:[object, null];skipProperties:true;additionalProperties:true
+  # @schema skipProperties:true;additionalProperties:true
   # -- Startup probe. Log recovery after an unclean shutdown and catching up with the replicas can take long; the
   # liveness probe only starts after this one, and a rolling update only restarts the next broker after it. Without a
   # handler (`exec`, `httpGet`, `tcpSocket` or `grpc`) the chart adds one: the catch-up check, see
@@ -509,7 +506,7 @@ broker:
     enabled: true
     # -- Highest replica fetcher lag in messages at which the check passes
     maxLag: 0
-  # @schema type:[object, null];skipProperties:true;additionalProperties:true
+  # @schema skipProperties:true;additionalProperties:true
   # -- Liveness probe
   livenessProbe:
     tcpSocket:
@@ -517,7 +514,7 @@ broker:
     periodSeconds: 10
     timeoutSeconds: 5
     failureThreshold: 3
-  # @schema type:[object, null];skipProperties:true;additionalProperties:true
+  # @schema skipProperties:true;additionalProperties:true
   # -- Readiness probe
   readinessProbe:
     tcpSocket:
@@ -678,7 +675,7 @@ exporter:
   tolerations: []
   # -- Priority class name
   priorityClassName: ""
-  # @schema type:[object, null];skipProperties:true;additionalProperties:true
+  # @schema skipProperties:true;additionalProperties:true
   # -- Liveness probe
   livenessProbe:
     httpGet:
@@ -686,7 +683,7 @@ exporter:
       port: metrics
     periodSeconds: 30
     timeoutSeconds: 10
-  # @schema type:[object, null];skipProperties:true;additionalProperties:true
+  # @schema skipProperties:true;additionalProperties:true
   # -- Readiness probe
   readinessProbe:
     httpGet:
