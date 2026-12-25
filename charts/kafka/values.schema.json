@@ -2,6 +2,13 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
   "properties": {
+    "enabled": {
+      "description": "Only for parent charts that enable or disable this chart as a dependency with `condition: kafka.enabled`. The chart itself ignores it.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
     "nameOverride": {
       "description": "Override the chart name",
       "type": [
