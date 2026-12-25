@@ -1,412 +1,830 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
   "properties": {
-    "global": {
-      "type": "object"
+    "nameOverride": {
+      "description": "String to partially override amazon-eks-pod-identity-webhook.fullname template (will maintain the release name)",
+      "type": [
+        "string",
+        "null"
+      ]
     },
-    "affinity": {
-      "type": "object"
+    "namespaceOverride": {
+      "description": "String to partially override amazon-eks-pod-identity-webhook.fullname template (will maintain the release name)",
+      "type": [
+        "string",
+        "null"
+      ]
     },
-    "annotations": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "string"
-      }
+    "fullnameOverride": {
+      "description": "String to fully override amazon-eks-pod-identity.fullname template",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "replicaCount": {
+      "description": "Number of amazon-eks-pod-identity-webhook replicas to deploy",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "strategy": {
+      "description": "Configure the pod replacement strategy",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": true
+    },
+    "podDisruptionBudget": {
+      "description": "https://kubernetes.io/docs/tasks/run-application/configure-pdb/",
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "minAvailable": {
+          "type": [
+            "integer",
+            "string",
+            "null"
+          ]
+        },
+        "maxUnavailable": {
+          "type": [
+            "integer",
+            "string",
+            "null"
+          ]
+        },
+        "unhealthyPodEvictionPolicy": {
+          "description": "https://kubernetes.io/docs/tasks/run-application/configure-pdb/#unhealthy-pod-eviction-policy (IfHealthyBudget or AlwaysAllow)",
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "IfHealthyBudget",
+            "AlwaysAllow",
+            null
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "priorityClassName": {
+      "description": "PriorityClass applied to deployment",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "image": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "pullPolicy": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "registry": {
+          "description": "amazon-eks-pod-identity-webhook image registry",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repository": {
+          "description": "amazon-eks-pod-identity-webhook image repository",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tag": {
+          "description": "amazon-eks-pod-identity-webhook image tag (immutable tags are recommended).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "imagePullSecrets": {
+      "description": "registry secret names as an array",
+      "type": [
+        "array",
+        "null"
+      ]
     },
     "config": {
-      "type": "object",
+      "type": [
+        "object",
+        "null"
+      ],
       "properties": {
         "annotationPrefix": {
-          "type": "string"
+          "description": "The Service Account annotation to look for (default \"eks.amazonaws.com\")",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "defaultAwsRegion": {
-          "type": "string"
+          "description": "If set, AWS_DEFAULT_REGION and AWS_REGION will be set to this value in mutated containers",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "extraArgs": {
-          "type": "array"
+          "description": "Additional command line arguments to pass to amazon-eks-pod-identity-webhook",
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "ports": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "metrics": {
+              "description": "Port to listen on for metrics and healthz (http)",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "webhook": {
+              "description": "Port to listen on",
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": true
+        },
+        "stsRegionalEndpoint": {
+          "description": "Whether to inject the AWS_STS_REGIONAL_ENDPOINTS=regional env var in mutated pods.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "tokenAudience": {
+          "description": "The default audience for tokens. Can be overridden by annotation",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tokenExpiration": {
+          "description": "The token expiration",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "tokenMountPath": {
+          "description": "The path to mount tokens",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "podIdentityWebhookMap": {
-          "type": "object",
+          "type": [
+            "object",
+            "null"
+          ],
           "properties": {
-            "data": {
-              "type": "object"
-            },
             "enabled": {
-              "type": "boolean"
+              "description": "Enabled pod-identity-webhook ConfigMap. See https://github.com/aws/amazon-eks-pod-identity-webhook#pod-identity-webhook-configmap",
+              "type": [
+                "boolean",
+                "null"
+              ]
             },
             "name": {
-              "type": "string"
+              "description": "Name pod-identity-webhook ConfigMap. Changing this value is not supported. # Names are hardcoded # ref: https://github.com/aws/amazon-eks-pod-identity-webhook/blob/0d254eee1537e0745679252ca60f020fa1a461f0/pkg/cache/cache.go#L259-L262",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "data": {
+              "description": "Content of pod-identity-webhook configmap. Values support templating.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": true
             }
           },
           "additionalProperties": false
-        },
-        "ports": {
-          "type": "object",
-          "properties": {
-            "metrics": {
-              "type": "integer"
-            },
-            "webhook": {
-              "type": "integer"
-            }
-          }
-        },
-        "stsRegionalEndpoint": {
-          "type": "boolean"
-        },
-        "tokenAudience": {
-          "type": "string"
-        },
-        "tokenExpiration": {
-          "type": "integer"
-        },
-        "tokenMountPath": {
-          "type": "string"
         }
-      }
-    },
-    "fullnameOverride": {
-      "type": "string"
-    },
-    "hostNetwork": {
-      "type": "boolean"
-    },
-    "image": {
-      "type": "object",
-      "properties": {
-        "pullPolicy": {
-          "type": "string"
-        },
-        "registry": {
-          "type": "string"
-        },
-        "repository": {
-          "type": "string"
-        },
-        "tag": {
-          "type": "string"
-        }
-      }
-    },
-    "imagePullSecrets": {
-      "type": "array"
-    },
-    "livenessProbe": {
-      "type": "object",
-      "properties": {
-        "httpGet": {
-          "type": "object",
-          "properties": {
-            "path": {
-              "type": "string"
-            },
-            "port": {
-              "type": "string"
-            },
-            "scheme": {
-              "type": "string"
-            }
-          }
-        }
-      }
-    },
-    "metrics": {
-      "type": "object",
-      "properties": {
-        "serviceMonitor": {
-          "type": "object",
-          "properties": {
-            "additionalLabels": {
-              "type": "object"
-            },
-            "enabled": {
-              "type": "boolean"
-            },
-            "endpointAdditionalProperties": {
-              "type": "object"
-            },
-            "honorLabels": {
-              "type": "boolean"
-            },
-            "interval": {
-              "type": "string"
-            },
-            "namespace": {
-              "type": "string"
-            },
-            "relabelings": {
-              "type": "array"
-            },
-            "scrapeTimeout": {
-              "type": "string"
-            }
-          }
-        }
-      }
+      },
+      "additionalProperties": true
     },
     "mutatingWebhook": {
-      "type": "object",
+      "type": [
+        "object",
+        "null"
+      ],
       "properties": {
         "annotations": {
-          "type": "object"
+          "description": "Annotations for amazon-eks-pod-identity-webhook mutating webhook",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
         },
         "failurePolicy": {
-          "type": "string"
+          "description": "FailurePolicy of the amazon-eks-pod-identity-webhook mutating webhook. Fail or Ignore are allowed. # ref: https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/#failure-policy",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "namespaceSelector": {
-          "type": "object"
+          "description": "namespaceSelector for the mutating webhook to include or exclude namespace.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
         },
         "objectSelector": {
-          "type": "object",
+          "type": [
+            "object",
+            "null"
+          ],
           "properties": {
             "matchExpressions": {
-              "type": "array"
+              "description": "Allows selecting objects (pods) based on flexible matching rules for specific labels and fields.",
+              "type": [
+                "array",
+                "null"
+              ]
             },
             "matchLabels": {
-              "type": "object"
+              "description": "In the MutatingWebhook, matchLabels selects objects (pods) based on specific labels matching exactly.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": true
             }
-          }
+          },
+          "additionalProperties": true
         }
-      }
-    },
-    "nameOverride": {
-      "type": "string"
-    },
-    "namespaceOverride": {
-      "type": "string"
-    },
-    "nodeSelector": {
-      "type": "object"
+      },
+      "additionalProperties": true
     },
     "pki": {
-      "type": "object",
+      "type": [
+        "object",
+        "null"
+      ],
       "properties": {
-        "caBundle": {
-          "type": "string"
-        },
-        "cert": {
-          "type": "string"
-        },
         "certManager": {
-          "type": "object",
+          "type": [
+            "object",
+            "null"
+          ],
           "properties": {
+            "enabled": {
+              "description": "use cert-manager to generate the webhook server certificates",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
             "certificate": {
-              "type": "object",
+              "type": [
+                "object",
+                "null"
+              ],
               "properties": {
                 "duration": {
-                  "type": "string"
+                  "description": "lifetime of the generated server certificate. 2160h=90d",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "renewBefore": {
-                  "type": "string"
+                  "description": "renew time before server certificate expires. 360h=15d",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
-              }
-            },
-            "enabled": {
-              "type": "boolean"
+              },
+              "additionalProperties": true
             },
             "existingIssuer": {
-              "type": "object",
+              "type": [
+                "object",
+                "null"
+              ],
               "properties": {
                 "enabled": {
-                  "type": "boolean"
+                  "description": "Use an existing cert-manager issuer.",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
                 },
                 "kind": {
-                  "type": "string"
+                  "description": "Kind of the existing cert-manager issuer.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "name": {
-                  "type": "string"
+                  "description": "Name of the existing cert-manager issuer.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
-              }
+              },
+              "additionalProperties": true
             }
-          }
+          },
+          "additionalProperties": true
         },
-        "existingSecret": {
-          "type": "string"
+        "caBundle": {
+          "description": "ca bundle of the manual generated server tls key",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cert": {
+          "description": "manual generated server tls cert. Used if pki.certManager.enabled is false",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "key": {
-          "type": "string"
+          "description": "manual generated server tls key. Used if pki.certManager.enabled is false",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "existingSecret": {
+          "description": "name of the external secret (type kubernetes.io/tls). Used if pki.certManager.enabled is false",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "additionalProperties": false
     },
-    "podAnnotations": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "string"
-      }
-    },
-    "podDisruptionBudget": {
-      "type": "object",
+    "metrics": {
+      "type": [
+        "object",
+        "null"
+      ],
       "properties": {
-        "enabled": {
-          "type": "boolean"
-        },
-        "maxUnavailable": {
-          "type": ["null", "integer"]
-        },
-        "minAvailable": {
-          "type": ["null", "integer"]
-        },
-        "unhealthyPodEvictionPolicy": {
-          "type": "string",
-          "enum": ["", "IfHealthyBudget", "AlwaysAllow"]
-        }
-      }
-    },
-    "podLabels": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "string"
-      }
-    },
-    "podSecurityContext": {
-      "type": "object",
-      "properties": {
-        "seccompProfile": {
-          "type": "object",
+        "serviceMonitor": {
+          "type": [
+            "object",
+            "null"
+          ],
           "properties": {
-            "type": {
-              "type": "string"
+            "enabled": {
+              "description": "Create serviceMonitor Resource for scraping metrics using PrometheusOperator",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "namespace": {
+              "description": "Specify the namespace in which the serviceMonitor resource will be created",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "additionalLabels": {
+              "description": "Used to pass Labels that are required by the installed Prometheus Operator",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": true
+            },
+            "interval": {
+              "description": "Specify the interval at which metrics should be scraped",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "scrapeTimeout": {
+              "description": "Specify the timeout after which the scrape is ended",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "honorLabels": {
+              "description": "honorLabels chooses the metric's labels on collisions with target labels",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "relabelings": {
+              "description": "RelabelConfigs to apply to samples before scraping.",
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "endpointAdditionalProperties": {
+              "description": "More properties for the endpoint configuration of the service monitor.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": true
             }
-          }
+          },
+          "additionalProperties": true
         }
-      }
-    },
-    "priorityClassName": {
-      "type": "string"
+      },
+      "additionalProperties": true
     },
     "readinessProbe": {
-      "type": "object",
+      "type": [
+        "object",
+        "null"
+      ],
       "properties": {
         "httpGet": {
-          "type": "object",
+          "type": [
+            "object",
+            "null"
+          ],
           "properties": {
             "path": {
-              "type": "string"
+              "description": "This is the readiness check endpoint",
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "port": {
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "scheme": {
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
             }
-          }
+          },
+          "additionalProperties": true
         }
+      },
+      "additionalProperties": true
+    },
+    "livenessProbe": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "httpGet": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "path": {
+              "description": "This is the liveness check endpoint",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "port": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "scheme": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "annotations": {
+      "description": "Annotations for amazon-eks-pod-identity-webhook deployment",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": {
+        "type": "string"
       }
     },
-    "replicaCount": {
-      "type": "integer"
+    "hostNetwork": {
+      "description": "Specify if host network should be enabled for amazon-eks-pod-identity-webhook pod",
+      "type": [
+        "boolean",
+        "null"
+      ]
     },
     "resources": {
-      "type": "object",
+      "type": [
+        "object",
+        "null"
+      ],
       "properties": {
         "limits": {
-          "type": "object",
-          "properties": {
-            "cpu": {
-              "type": ["integer", "string"]
-            },
-            "memory": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "description": "The resources limits for the amazon-eks-pod-identity-webhook container # Example: # limits: #    cpu: 100m #    memory: 128Mi",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": [
+              "number",
+              "string",
+              "null"
+            ]
+          }
         },
         "requests": {
-          "type": "object",
-          "properties": {
-            "cpu": {
-              "type": "string"
-            },
-            "memory": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
+          "description": "The requested resources for the amazon-eks-pod-identity-webhook container # Examples: # requests: #    cpu: 100m #    memory: 128Mi",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": [
+              "number",
+              "string",
+              "null"
+            ]
+          }
         }
       },
       "additionalProperties": false
     },
     "securityContext": {
-      "type": "object",
+      "type": [
+        "object",
+        "null"
+      ],
       "properties": {
         "allowPrivilegeEscalation": {
-          "type": "boolean"
+          "description": "Container securityContext: Allow privilege escalation",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "readOnlyRootFilesystem": {
+          "description": "Container securityContext: Enable read-only root filesystem",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "runAsGroup": {
+          "description": "Container securityContext: Run primary group ID",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "runAsNonRoot": {
+          "description": "Container securityContext: Disable root user",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "runAsUser": {
+          "description": "Container securityContext: Run user ID",
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "capabilities": {
-          "type": "object",
+          "description": "Container securityContext: Drop capabilities",
+          "type": [
+            "object",
+            "null"
+          ],
           "properties": {
-            "add": {
-              "type": "array",
+            "drop": {
+              "type": [
+                "array",
+                "null"
+              ],
               "items": {
                 "type": "string"
               }
-            },
-            "drop": {
-              "type": "array",
+            }
+          },
+          "patternProperties": {
+            "^add$": {
+              "type": [
+                "array",
+                "null"
+              ],
               "items": {
                 "type": "string"
               }
             }
           },
           "additionalProperties": false
-        },
-        "readOnlyRootFilesystem": {
-          "type": "boolean"
-        },
-        "runAsGroup": {
-          "type": "integer"
-        },
-        "runAsNonRoot": {
-          "type": "boolean"
-        },
-        "runAsUser": {
-          "type": "integer"
         }
-      }
+      },
+      "additionalProperties": true
+    },
+    "podSecurityContext": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "seccompProfile": {
+          "description": "Pod securityContext: Seccomp profile",
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "type": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
     },
     "service": {
-      "type": "object",
+      "type": [
+        "object",
+        "null"
+      ],
       "properties": {
+        "type": {
+          "description": "Service type",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "annotations": {
-          "type": "object",
+          "description": "Service annotations",
+          "type": [
+            "object",
+            "null"
+          ],
           "additionalProperties": {
             "type": "string"
           }
         },
         "labels": {
-          "type": "object",
+          "description": "Service labels.",
+          "type": [
+            "object",
+            "null"
+          ],
           "additionalProperties": {
             "type": "string"
           }
-        },
-        "type": {
-          "type": "string"
         }
       },
       "additionalProperties": false
     },
     "serviceAccount": {
-      "type": "object",
+      "type": [
+        "object",
+        "null"
+      ],
       "properties": {
-        "annotations": {
-          "type": "object"
-        },
         "create": {
-          "type": "boolean"
+          "description": "Enable creation of ServiceAccount for nginx pod",
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "name": {
-          "type": "string"
+          "description": "The name of the ServiceAccount to use.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "annotations": {
+          "description": "Annotations for service account. Evaluated as a template.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
         }
       },
       "additionalProperties": false
     },
-    "strategy": {
-      "type": "object"
+    "podLabels": {
+      "description": "Additional labels for amazon-eks-pod-identity-webhook pods",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "podAnnotations": {
+      "description": "Annotations for amazon-eks-pod-identity-webhook pods",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "affinity": {
+      "description": "Affinity for pod assignment",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": true
+    },
+    "nodeSelector": {
+      "description": "Node labels for pod assignment. Evaluated as a template.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": true
     },
     "tolerations": {
-      "type": "array"
+      "description": "Tolerations for pod assignment. Evaluated as a template.",
+      "type": [
+        "array",
+        "null"
+      ]
+    },
+    "global": {
+      "description": "Global values shared between all subcharts",
+      "$comment": "Added automatically by 'helm schema' to allow this chart to be used as a Helm dependency, as this schema would otherwise not allow Helm's special 'global' values key.",
+      "type": [
+        "object",
+        "null"
+      ]
     }
   },
   "additionalProperties": false
