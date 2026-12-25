@@ -1,0 +1,61 @@
+# $schema: https://raw.githubusercontent.com/helm-unittest/helm-unittest/refs/heads/main/schema/helm-testsuite.json
+suite: values schema
+templates:
+  - deployment.yaml
+tests:
+  - it: should reject unknown top-level values
+    set:
+      unknownValue: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional properties 'unknownValue' not allowed"
+
+  - it: should reject an unknown unhealthyPodEvictionPolicy
+    set:
+      podDisruptionBudget.unhealthyPodEvictionPolicy: Sometimes
+    asserts:
+      - failedTemplate:
+          errorPattern: unhealthyPodEvictionPolicy
+
+  - it: should accept additional keys in Kubernetes objects
+    set:
+      livenessProbe.periodSeconds: 5
+      nodeSelector:
+        kubernetes.io/os: linux
+      resources.limits:
+        cpu: 1
+        memory: 128Mi
+      securityContext:
+        privileged: false
+        capabilities:
+          add: ["NET_BIND_SERVICE"]
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.periodSeconds
+          value: 5
+      - equal:
+          path: spec.template.spec.nodeSelector
+          value:
+            kubernetes.io/os: linux
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits
+          value:
+            cpu: 1
+            memory: 128Mi
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.capabilities.add
+          value: ["NET_BIND_SERVICE"]
+
+  - it: should accept the dependency condition of a parent chart
+    set:
+      enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: should reject a dependency condition that is not a boolean
+    set:
+      enabled: "yes"
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/enabled': got string"

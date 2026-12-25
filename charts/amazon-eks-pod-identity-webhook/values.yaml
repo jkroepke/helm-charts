@@ -1,4 +1,10 @@
 ---
+# $schema: ./values.schema.json
+
+# -- Only for parent charts that enable or disable this chart as a dependency with
+# `condition: amazon-eks-pod-identity-webhook.enabled`. The chart itself ignores it.
+enabled: true
+
 # -- String to partially override amazon-eks-pod-identity-webhook.fullname template (will maintain the release name)
 nameOverride: ""
 
@@ -11,20 +17,26 @@ fullnameOverride: ""
 # -- Number of amazon-eks-pod-identity-webhook replicas to deploy
 replicaCount: 1
 
+# @schema additionalProperties:true
 # -- Configure the pod replacement strategy
 strategy: {}
 
+# @schema additionalProperties:true
 # -- https://kubernetes.io/docs/tasks/run-application/configure-pdb/
 podDisruptionBudget:
   enabled: false
+  # @schema type:[string, integer, null]
   minAvailable:
+  # @schema type:[string, integer, null]
   maxUnavailable:
+  # @schema enum:["", IfHealthyBudget, AlwaysAllow]
   # -- https://kubernetes.io/docs/tasks/run-application/configure-pdb/#unhealthy-pod-eviction-policy (IfHealthyBudget or AlwaysAllow)
   unhealthyPodEvictionPolicy: ""
 
 # -- PriorityClass applied to deployment
 priorityClassName: ""
 
+# @schema additionalProperties:true
 image:
   pullPolicy: IfNotPresent
   # -- amazon-eks-pod-identity-webhook image registry
@@ -38,6 +50,7 @@ image:
 # -- registry secret names as an array
 imagePullSecrets: []
 
+# @schema additionalProperties:true
 config:
   # -- The Service Account annotation to look for (default "eks.amazonaws.com")
   annotationPrefix: eks.amazonaws.com
@@ -46,6 +59,7 @@ config:
   # -- Additional command line arguments to pass to amazon-eks-pod-identity-webhook
   extraArgs: []
 
+  # @schema additionalProperties:true
   ports:
     # -- Port to listen on for metrics and healthz (http)
     metrics: 9999
@@ -67,6 +81,7 @@ config:
     ## Names are hardcoded
     ## ref: https://github.com/aws/amazon-eks-pod-identity-webhook/blob/0d254eee1537e0745679252ca60f020fa1a461f0/pkg/cache/cache.go#L259-L262
     name: "pod-identity-webhook"
+    # @schema additionalProperties:true
     # -- Content of pod-identity-webhook configmap. Values support templating.
     data: {}
     #  "default/myserviceaccount":
@@ -78,12 +93,15 @@ config:
     #    RoleARN: "{{ .Values.global.awsRoleArn }}"
     #    Audience: "{{ .Values.config.tokenAudience }}"
 
+# @schema additionalProperties:true
 mutatingWebhook:
+  # @schema additionalProperties:true
   # -- Annotations for amazon-eks-pod-identity-webhook mutating webhook
   annotations: {}
   # -- FailurePolicy of the amazon-eks-pod-identity-webhook mutating webhook. Fail or Ignore are allowed.
   ## ref: https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/#failure-policy
   failurePolicy: Ignore
+  # @schema additionalProperties:true
   # -- namespaceSelector for the mutating webhook to include or exclude namespace.
   namespaceSelector: {}
   #  matchExpressions:
@@ -91,6 +109,7 @@ mutatingWebhook:
   #      operator: NotIn
   #      values: ["kube-system"]
 
+  # @schema additionalProperties:true
   objectSelector:
     # -- Allows selecting objects (pods) based on flexible matching rules for specific labels and fields.
     matchExpressions: []
@@ -98,18 +117,22 @@ mutatingWebhook:
       #   operator: In
       #   values:
       #     - bar
+    # @schema additionalProperties:true
     # -- In the MutatingWebhook, matchLabels selects objects (pods) based on specific labels matching exactly.
     matchLabels: {}
       # foo: bar
 pki:
+  # @schema additionalProperties:true
   certManager:
     # -- use cert-manager to generate the webhook server certificates
     enabled: true
+    # @schema additionalProperties:true
     certificate:
       # -- lifetime of the generated server certificate. 2160h=90d
       duration: 2160h
       # -- renew time before server certificate expires. 360h=15d
       renewBefore: 360h
+    # @schema additionalProperties:true
     existingIssuer:
       # -- Use an existing cert-manager issuer.
       enabled: false
@@ -126,12 +149,15 @@ pki:
   # -- name of the external secret (type kubernetes.io/tls). Used if pki.certManager.enabled is false
   existingSecret: ""
 
+# @schema additionalProperties:true
 metrics:
+  # @schema additionalProperties:true
   serviceMonitor:
     # -- Create serviceMonitor Resource for scraping metrics using PrometheusOperator
     enabled: false
     # -- Specify the namespace in which the serviceMonitor resource will be created
     namespace: ""
+    # @schema additionalProperties:true
     # -- Used to pass Labels that are required by the installed Prometheus Operator
     additionalLabels: {}
     # -- Specify the interval at which metrics should be scraped
@@ -142,23 +168,29 @@ metrics:
     honorLabels: false
     # -- RelabelConfigs to apply to samples before scraping.
     relabelings: []
+    # @schema additionalProperties:true
     # -- More properties for the endpoint configuration of the service monitor.
     endpointAdditionalProperties: {}
 
+# @schema additionalProperties:true
 readinessProbe:
+  # @schema additionalProperties:true
   httpGet:
     # -- This is the readiness check endpoint
     path: /healthz
     port: https
     scheme: HTTPS
 
+# @schema additionalProperties:true
 livenessProbe:
+  # @schema additionalProperties:true
   httpGet:
     # -- This is the liveness check endpoint
     path: /healthz
     port: https
     scheme: HTTPS
 
+# @schema additionalProperties:{"type":"string"}
 # -- Annotations for amazon-eks-pod-identity-webhook deployment
 annotations: {}
 
@@ -166,12 +198,14 @@ annotations: {}
 hostNetwork: false
 
 resources:
+  # @schema additionalProperties:{"type":["string","number","null"]}
   # -- The resources limits for the amazon-eks-pod-identity-webhook container
   ## Example:
   ## limits:
   ##    cpu: 100m
   ##    memory: 128Mi
   limits: {}
+  # @schema additionalProperties:{"type":["string","number","null"]}
   # -- The requested resources for the amazon-eks-pod-identity-webhook container
   ## Examples:
   ## requests:
@@ -179,6 +213,7 @@ resources:
   ##    memory: 128Mi
   requests: {}
 
+# @schema additionalProperties:true
 securityContext:
   # -- Container securityContext: Allow privilege escalation
   allowPrivilegeEscalation: false
@@ -190,12 +225,16 @@ securityContext:
   runAsNonRoot: false
   # -- Container securityContext: Run user ID
   runAsUser: 65534
+  # @schema patternProperties:{"^add$":{"type":["array","null"],"items":{"type":"string"}}}
   # -- Container securityContext: Drop capabilities
   capabilities:
+    # @schema item:string
     drop: ["ALL"]
 
 
+# @schema additionalProperties:true
 podSecurityContext:
+  # @schema additionalProperties:true
   # -- Pod securityContext: Seccomp profile
   seccompProfile:
     type: RuntimeDefault
@@ -203,8 +242,10 @@ podSecurityContext:
 service:
   # -- Service type
   type: ClusterIP
+  # @schema additionalProperties:{"type":"string"}
   # -- Service annotations
   annotations: {}
+  # @schema additionalProperties:{"type":"string"}
   # -- Service labels.
   labels: {}
 
@@ -214,21 +255,26 @@ serviceAccount:
   # -- The name of the ServiceAccount to use.
   # @default -- A name is generated using the `amazon-eks-pod-identity-webhook.fullname` template
   name: ""
+  # @schema additionalProperties:true
   # -- Annotations for service account. Evaluated as a template.
   annotations: {}
 
+# @schema additionalProperties:{"type":"string"}
 # -- Additional labels for amazon-eks-pod-identity-webhook pods
 podLabels: {}
 
+# @schema additionalProperties:{"type":"string"}
 # -- Annotations for amazon-eks-pod-identity-webhook pods
 podAnnotations: {}
 #  prometheus.io/port: "9999"
 #  prometheus.io/scheme: "http"
 #  prometheus.io/scrape: "true"
 
+# @schema additionalProperties:true
 # -- Affinity for pod assignment
 affinity: {}
 
+# @schema additionalProperties:true
 # -- Node labels for pod assignment. Evaluated as a template.
 nodeSelector: {}
 
