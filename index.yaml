@@ -3,6 +3,32 @@ entries:
   amazon-eks-pod-identity-webhook:
   - apiVersion: v2
     appVersion: v0.6.20
+    created: "2026-12-25T20:19:01.245050127Z"
+    description: A Kubernetes webhook for pods that need AWS IAM access
+    digest: f9ce40186e71ea2313ec14bf13a2bb0f7ace7dc8bcd45aa7166aa9f062c5c26d
+    home: https://github.com/aws/amazon-eks-pod-identity-webhook/
+    keywords:
+    - aws
+    - iam
+    - eks
+    - irsa
+    - iam-roles-for-service-accounts
+    - eks-pod-identity-webhook
+    - aws-pod-identity-webhook
+    maintainers:
+    - email: github@jkroepke.de
+      name: jkroepke
+      url: https://github.com/jkroepke
+    name: amazon-eks-pod-identity-webhook
+    sources:
+    - https://github.com/jkroepke/helm-charts/tree/main/charts/amazon-eks-pod-identity-webhook
+    - https://github.com/aws/amazon-eks-pod-identity-webhook/
+    type: application
+    urls:
+    - https://github.com/jkroepke/helm-charts/releases/download/amazon-eks-pod-identity-webhook-2.8.0/amazon-eks-pod-identity-webhook-2.8.0.tgz
+    version: 2.8.0
+  - apiVersion: v2
+    appVersion: v0.6.20
     created: "2026-12-25T00:13:25.959581095Z"
     description: A Kubernetes webhook for pods that need AWS IAM access
     digest: c83eb66d67ce9c210e96a2b301085a5de6c37b8a3e1b32aa011218f2a8350125
@@ -1866,4 +1892,4 @@ entries:
     urls:
     - https://github.com/jkroepke/helm-charts/releases/download/values-1.0.0/values-1.0.0.tgz
     version: 1.0.0
-generated: "2026-12-25T20:02:47.418118734Z"
+generated: "2026-12-25T20:19:01.245354682Z"
