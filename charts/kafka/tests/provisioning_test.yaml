@@ -214,7 +214,7 @@ tests:
           operations: [Read]
     asserts:
       - failedTemplate:
-          errorPattern: 'acls\[0\]: unknown key "resourceName"'
+          errorPattern: "additional properties 'resourceName' not allowed"
 
   - it: should require the name of non-cluster ACLs
     template: provisioning/configmap.yaml
@@ -238,4 +238,4 @@ tests:
           secret: x
     asserts:
       - failedTemplate:
-          errorPattern: 'users\[0\]: unknown key "secret"'
+          errorPattern: "additional properties 'secret' not allowed"

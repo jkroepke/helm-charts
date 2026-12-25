@@ -44,3 +44,75 @@ tests:
           content:
             name: KAFKA_AUTO_CREATE_TOPICS_ENABLE
             value: "false"
+
+  - it: should reject unknown nested values
+    set:
+      broker.replica: 5
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/broker': additional properties 'replica' not allowed"
+
+  - it: should reject unknown deeply nested values
+    set:
+      jmxExporter.agent.image.tags: latest
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/jmxExporter/agent/image': additional properties 'tags' not allowed"
+
+  - it: should reject unknown keys of list items
+    set:
+      topics:
+        - name: orders
+          partition: 3
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/topics/0': additional properties 'partition' not allowed"
+
+  - it: should reject unknown PVC retention policy keys
+    set:
+      broker.persistence.retentionPolicy.whenRemoved: Delete
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional properties 'whenRemoved' not allowed"
+
+  - it: should accept free-form maps and Kubernetes objects
+    set:
+      global:
+        anything: true
+      extraLabels:
+        team: data
+      imagePullSecrets:
+        - name: registry
+      podSecurityContext.supplementalGroups: [2000]
+      networkPolicy:
+        enabled: true
+        clientPeers:
+          - namespaceSelector:
+              matchLabels:
+                team: data
+        metricsPeers:
+          - podSelector: {}
+      prometheusRule:
+        enabled: true
+        extraRules:
+          - alert: Custom
+            expr: vector(1)
+      broker.persistence.retentionPolicy:
+        whenDeleted: Delete
+        whenScaled: Retain
+      broker.resources.limits.cpu: 2
+      broker.podDisruptionBudget.unhealthyPodEvictionPolicy: AlwaysAllow
+      broker.readinessProbe.successThreshold: 1
+      broker.verticalPodAutoscaler.maxAllowed.memory: 4Gi
+      broker.tolerations:
+        - key: kafka
+          operator: Exists
+    asserts:
+      - equal:
+          path: spec.persistentVolumeClaimRetentionPolicy
+          value:
+            whenDeleted: Delete
+            whenScaled: Retain
+      - equal:
+          path: spec.template.spec.securityContext.supplementalGroups
+          value: [2000]

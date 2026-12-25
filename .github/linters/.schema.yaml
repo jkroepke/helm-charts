@@ -5,5 +5,8 @@ indent: 2
 
 useHelmDocs: true
 
+# Reject unknown keys in every object, unless "@schema additionalProperties" opens it
+noAdditionalProperties: true
+
 schemaRoot:
   additionalProperties: false

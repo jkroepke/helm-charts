@@ -1,8 +1,6 @@
 {{- if and .Values.acls (not .Values.authorization.enabled) }}
 {{- fail "acls needs authorization.enabled" }}
 {{- end }}
-{{- include "kafka.validateKeys" (dict "items" .Values.topics "allowed" (list "name" "partitions" "replicationFactor" "config") "path" "topics") }}
-{{- include "kafka.validateKeys" (dict "items" .Values.acls "allowed" (list "principal" "resourceType" "name" "patternType" "operations" "permission" "host") "path" "acls") }}
 {{- range $i, $acl := .Values.acls }}
 {{- if and (ne $acl.resourceType "cluster") (not $acl.name) }}
 {{- fail (printf "acls[%d]: name is required for resourceType %s, use \"*\" for all" $i $acl.resourceType) }}
