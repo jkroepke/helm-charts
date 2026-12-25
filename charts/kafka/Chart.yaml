@@ -2,7 +2,7 @@ apiVersion: v2
 name: kafka
 description: Apache Kafka in KRaft mode with dedicated controller and broker StatefulSets
 type: application
-version: 2.0.0
+version: 2.1.0
 # renovate: docker=docker.io/apache/kafka
 appVersion: 4.4.0
 kubeVersion: ">=1.29.0-0"

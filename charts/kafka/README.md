@@ -1,6 +1,6 @@
 # kafka
 
-![Version: 2.0.0](https://img.shields.io/badge/Version-2.0.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 4.4.0](https://img.shields.io/badge/AppVersion-4.4.0-informational?style=flat-square)
+![Version: 2.1.0](https://img.shields.io/badge/Version-2.1.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 4.4.0](https://img.shields.io/badge/AppVersion-4.4.0-informational?style=flat-square)
 
 Apache Kafka in KRaft mode with dedicated controller and broker StatefulSets
 
@@ -300,6 +300,7 @@ Kubernetes: `>=1.29.0-0`
 | dashboards.enabled | bool | `false` | Create the dashboard ConfigMaps |
 | dashboards.labels | object | `{"grafana_dashboard":"1"}` | Labels of the ConfigMaps, matched by the sidecar |
 | dashboards.namespace | string | `""` | Namespace of the ConfigMaps, defaults to the release namespace |
+| enabled | bool | `true` | Only for parent charts that enable or disable this chart as a dependency with `condition: kafka.enabled`. The chart itself ignores it. |
 | exporter | object | `{"affinity":{},"enabled":true,"extraArgs":[],"hostUsers":null,"image":{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"danielqsj/kafka-exporter","tag":"v1.12.0"},"kafkaVersion":"4.0.0","labels":{},"livenessProbe":{"httpGet":{"path":"/healthz","port":"metrics"},"periodSeconds":30,"timeoutSeconds":10},"nodeSelector":{},"podAnnotations":{},"podLabels":{},"priorityClassName":"","readinessProbe":{"httpGet":{"path":"/healthz","port":"metrics"},"periodSeconds":10,"timeoutSeconds":10},"resources":{"limits":{"memory":"256Mi"},"requests":{"cpu":"10m","memory":"64Mi"}},"tolerations":[]}` | Kafka exporter (https://github.com/danielqsj/kafka_exporter) for topic, partition and consumer group metrics |
 | exporter.affinity | object | `{}` | Affinity |
 | exporter.enabled | bool | `true` | Deploy the Kafka exporter |
