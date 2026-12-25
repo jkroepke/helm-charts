@@ -2,6 +2,13 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
   "properties": {
+    "enabled": {
+      "description": "Only for parent charts that enable or disable this chart as a dependency with `condition: amazon-eks-pod-identity-webhook.enabled`. The chart itself ignores it.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
     "nameOverride": {
       "description": "String to partially override amazon-eks-pod-identity-webhook.fullname template (will maintain the release name)",
       "type": [

@@ -45,3 +45,17 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].securityContext.capabilities.add
           value: ["NET_BIND_SERVICE"]
+
+  - it: should accept the dependency condition of a parent chart
+    set:
+      enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: should reject a dependency condition that is not a boolean
+    set:
+      enabled: "yes"
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/enabled': got string"
